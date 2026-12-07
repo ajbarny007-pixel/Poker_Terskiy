@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f1d">
+<title>Расписной покер</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@400;700;800&family=Alegreya+SC:wght@700&family=Caveat:wght@700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+<div class="top">
+<div>
+<h1>Расписной покер</h1>
+<div class="stage" id="stage">Главное меню</div>
+</div>
+<div class="rowbtn">
+<button class="btn" type="button" id="rulesBtn" data-act="rules">Правила</button>
+<button class="btn" type="button" id="chatBtn" data-act="chat" aria-expanded="false">Чат</button>
+<button class="btn" type="button" id="sheetBtn" data-act="sheet" aria-expanded="false">Лист подсчёта</button>
+<button class="btn" type="button" id="menuBtn" data-act="menu">Меню</button>
+<button class="btn" type="button" id="newBtn" data-act="new">Новая игра</button>
+</div>
+</div>
+<div class="layout">
+<div class="table" id="table"></div>
+</div>
+</div>
+<div class="sheet" id="sheetPanel" hidden>
+<div class="sheethead">
+<h2>Лист подсчёта</h2>
+<button class="btn quiet" type="button" data-act="sheet">Закрыть</button>
+</div>
+<p class="cap">В клетке: заказ / взято, ниже очки за круг. В играх без заказов: сколько конов взято, очки пишутся в конце игры. Колонки идут в порядке хода: первая у того, кто ходит первым в первом круге, последняя у первого сдающего.</p>
+<div class="notebook" id="nb"><div id="sheet"></div></div>
+</div>
+<div class="scrim" data-act="sheet" id="scrim" hidden></div>
+<div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+<!-- ============ Главное меню ============ -->
+<div class="menu-screen" id="mainMenu" hidden>
+  <div class="menu-star" aria-hidden="true">
+    <div class="ms-card c1">♠</div><div class="ms-card c2">♥</div>
+    <div class="ms-card c3">♦</div><div class="ms-card c4">♣</div>
+  </div>
+  <div class="menu-panel">
+    <div class="menu-title">
+      <h1>Расписной покер</h1>
+      <p>Соберите друзей за столом или сыграйте с ботами</p>
+    </div>
+    <div class="menu-invite" id="menuInvite" hidden>
+      <p id="menuInviteText">Вас пригласили за стол.</p>
+      <div class="rowbtn">
+        <button class="btn primary" type="button" data-menu="accept-invite">Принять и войти</button>
+        <button class="btn" type="button" data-menu="decline-invite">Отклонить</button>
+      </div>
+    </div>
+    <div class="menu-list">
+      <button class="menu-item rise" type="button" data-menu="create">
+        <span class="mi-ico">🃏</span>
+        <span class="mi-txt"><b>Создать стол</b><small>Игра с людьми: открытый или закрытый стол</small></span>
+        <span class="mi-arrow">→</span>
+      </button>
+      <button class="menu-item rise" type="button" data-menu="join">
+        <span class="mi-ico">🔑</span>
+        <span class="mi-txt"><b>Войти по коду</b><small>Присоединиться к столу друга</small></span>
+        <span class="mi-arrow">→</span>
+      </button>
+      <button class="menu-item rise" type="button" data-menu="settings">
+        <span class="mi-ico">⚙️</span>
+        <span class="mi-txt"><b>Настройки игры</b><small>Имя, цвет стола, колода, звук</small></span>
+        <span class="mi-arrow">→</span>
+      </button>
+      <button class="menu-item rise" type="button" data-menu="solo">
+        <span class="mi-ico">🤖</span>
+        <span class="mi-txt"><b>Играть с ботами</b><small>Быстрая партия без интернета</small></span>
+        <span class="mi-arrow">→</span>
+      </button>
+      <button class="menu-item rise" type="button" data-menu="rules">
+        <span class="mi-ico">📖</span>
+        <span class="mi-txt"><b>Правила</b><small>Правила всех игр раздачи</small></span>
+        <span class="mi-arrow">→</span>
+      </button>
+    </div>
+    <div class="menu-open" id="menuOpen">
+      <div class="mo-head">Открытые столы</div>
+      <div class="tlist" id="tlist"><p class="note">Загрузка…</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Создание стола ============ -->
+<div class="modal" id="createModal" hidden>
+  <div class="modal-inner">
+    <div class="modal-head"><h2>Создание стола</h2><button class="btn quiet" type="button" data-close="createModal">✕</button></div>
+    <div class="modal-body">
+      <div class="option-group">
+        <div class="og-label">Тип стола</div>
+        <div class="seg" id="tableTypeSeg">
+          <button type="button" class="on" data-pub="1">Открытый</button>
+          <button type="button" data-pub="0">Закрытый</button>
+        </div>
+        <p class="og-hint" id="pubHint">Открытый стол виден всем в списке. Закрытый — вход только по коду или ссылке.</p>
+      </div>
+      <div class="option-group">
+        <div class="og-label">Боты</div>
+        <div class="seg" id="botsSeg">
+          <button type="button" class="on" data-bots="1">Включены</button>
+          <button type="button" data-bots="0">Выключены</button>
+        </div>
+        <p class="og-hint" id="botsHint">Включены: пустые места займут боты. Выключены: нужны ровно 4 живых игрока.</p>
+      </div>
+      <button class="btn primary wide" type="button" id="createGo">Создать стол</button>
+      <p class="merr" id="createErr" role="alert"></p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Вход по коду ============ -->
+<div class="modal" id="joinModal" hidden>
+  <div class="modal-inner">
+    <div class="modal-head"><h2>Вход по коду</h2><button class="btn quiet" type="button" data-close="joinModal">✕</button></div>
+    <div class="modal-body">
+      <label class="fld">Код стола<input id="joinCode" maxlength="4" autocapitalize="characters" placeholder="например, K7QX"></label>
+      <button class="btn primary wide" type="button" id="joinGo">Войти за стол</button>
+      <p class="merr" id="joinErr" role="alert"></p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Приглашение ============ -->
+<div class="modal" id="inviteModal" hidden>
+  <div class="modal-inner">
+    <div class="modal-head"><h2>Приглашение в игру</h2><button class="btn quiet" type="button" data-close="inviteModal">✕</button></div>
+    <div class="modal-body">
+      <p class="og-hint">Поделитесь ссылкой или кодом — друзья займут места за этим столом.</p>
+      <div class="codebox"><span>Ссылка</span><a class="invt-link" id="inviteLink" href="#" target="_blank" rel="noopener"></a></div>
+      <div class="codebox"><span>Код стола</span><b id="inviteCode"></b></div>
+      <div class="rowbtn">
+        <button class="btn primary" type="button" id="copyLink">Скопировать ссылку</button>
+        <button class="btn" type="button" id="copyCode">Скопировать код</button>
+      </div>
+      <button class="btn wide" type="button" id="gotoLobby">Ждать игроков за столом</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Настройки ============ -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-inner">
+    <div class="modal-head"><h2>Настройки игры</h2><button class="btn quiet" type="button" data-close="settingsModal">✕</button></div>
+    <div class="modal-body">
+      <div class="option-group">
+        <label class="og-label" for="setName">Как вас зовут?</label>
+        <div class="namerow">
+          <input id="setName" maxlength="16" autocomplete="nickname" placeholder="Ваше имя" value="">
+          <button class="btn primary" type="button" id="saveName">Сохранить</button>
+        </div>
+        <p class="og-hint" id="nameStatus" aria-live="polite"></p>
+      </div>
+      <div class="option-group">
+        <div class="og-label">Цвет стола</div>
+        <div class="palette" id="feltPalette">
+          <button type="button" data-felt="green" class="on" style="--sw:#0f2e2b;--swh:#174540" title="Изумруд"></button>
+          <button type="button" data-felt="blue" style="--sw:#12263c;--swh:#1d3a5c" title="Сапфир"></button>
+          <button type="button" data-felt="cherry" style="--sw:#2e1315;--swh:#4a1f24" title="Вишня"></button>
+          <button type="button" data-felt="violet" style="--sw:#221437;--swh:#37205c" title="Аметист"></button>
+          <button type="button" data-felt="graphite" style="--sw:#1b1f24;--swh:#2d343c" title="Графит"></button>
+        </div>
+      </div>
+      <div class="option-group">
+        <div class="og-label">Вид колоды</div>
+        <div class="deckpick" id="deckPick">
+          <button type="button" data-deck="classic" class="on"><span class="dp-back classic"></span>Классика</button>
+          <button type="button" data-deck="vintage"><span class="dp-back vintage"></span>Винтаж</button>
+          <button type="button" data-deck="aurora"><span class="dp-back aurora"></span>Аврора</button>
+          <button type="button" data-deck="royal"><span class="dp-back royal"></span>Королевская</button>
+        </div>
+      </div>
+      <div class="option-group toggles">
+        <div class="togrow"><span class="tog-txt">Фоновая музыка<small>Тихая и спокойная</small></span><button class="switch" id="musicSwitch" type="button" role="switch" aria-checked="false"><span class="knob"></span></button></div>
+        <div class="togrow"><span class="tog-txt">Звук хода Джокером<small>Слышат все игроки</small></span><button class="switch" id="jokerSwitch" type="button" role="switch" aria-checked="true"><span class="knob"></span></button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Чат ============ -->
+<div class="chat-wrap" id="chatWrap" hidden>
+  <div class="chat-float" role="dialog" aria-label="Чат игроков">
+    <div class="chat-head">
+      <h3>Чат</h3>
+      <button class="btn quiet" type="button" data-act="chat" aria-label="Закрыть чат">✕</button>
+    </div>
+    <div class="chat-msgs" id="chatMsgs"></div>
+    <div class="emoji" id="emojiRow" aria-label="Эмодзи"></div>
+    <div class="chat-inputrow">
+      <input id="chatInput" maxlength="200" placeholder="Сообщение…" autocomplete="off">
+      <button class="btn primary chat-send" id="chatSend" type="button" aria-label="Отправить">➤</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модальное окно: список игр -->
+<div id="rulesModal" class="rules-modal" hidden>
+<div class="rules-modal-content">
+<div class="rules-modal-head">
+<h2>Правила игр</h2>
+<button class="btn quiet" type="button" data-act="close-rules">✕</button>
+</div>
+<div class="rules-list">
+<button class="rules-item" type="button" data-game="nine">
+<span class="rules-item-name">Девятка</span>
+<span class="rules-item-desc">Классическая игра на 9 карт</span>
+</button>
+<button class="rules-item" type="button" data-game="dark">
+<span class="rules-item-name">Тёмная</span>
+<span class="rules-item-desc">Без торгов, заказ 3</span>
+</button>
+<button class="rules-item" type="button" data-game="percent">
+<span class="rules-item-name">Проценты</span>
+<span class="rules-item-desc">4 карты, очки ×3</span>
+</button>
+<button class="rules-item" type="button" data-game="notrump">
+<span class="rules-item-name">Бескозырка</span>
+<span class="rules-item-desc">Без козыря все 4 круга</span>
+</button>
+<button class="rules-item" type="button" data-game="gold">
+<span class="rules-item-name">Золото</span>
+<span class="rules-item-desc">Без заказов, каждый кон +100</span>
+</button>
+<button class="rules-item" type="button" data-game="silver">
+<span class="rules-item-name">Серебро</span>
+<span class="rules-item-desc">Бескозырка без заказов</span>
+</button>
+<button class="rules-item" type="button" data-game="misere">
+<span class="rules-item-name">Мизер</span>
+<span class="rules-item-desc">Не брать конов</span>
+</button>
+<button class="rules-item" type="button" data-game="control">
+<span class="rules-item-name">Контрольная</span>
+<span class="rules-item-desc">Проценты на 1 круг</span>
+</button>
+</div>
+</div>
+</div>
+
+<!-- Модальное окно: правила конкретной игры -->
+<div id="rulesContent" class="rules-content" hidden>
+<div class="rules-content-inner">
+<div class="rules-content-head">
+<h2 id="rulesTitle">Правила</h2>
+<button class="btn quiet" type="button" data-act="close-rules-content">✕</button>
+</div>
+<div id="rulesText" class="rules-text"></div>
+<div class="rowbtn">
+<button class="btn" type="button" data-act="back-to-rules">← К списку игр</button>
+</div>
+</div>
+</div>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

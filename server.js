@@ -31,10 +31,10 @@ function cleanName(n) {
   n = String(n || '').replace(/[<>&"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
   return n || 'Игрок';
 }
-function newTable(name, isPublic) {
+function newTable(name, isPublic, bots) {
   const t = {
-    code: newCode(), isPublic: !!isPublic, seats: [null, null, null, null], host: 0, started: false,
-    match: null, g: null, ready: new Set(), timer: null, sig: '', leadUntil: 0, clients: new Set(), lastActive: Date.now()
+    code: newCode(), isPublic: !!isPublic, bots: bots !== false, seats: [null, null, null, null], host: 0, started: false,
+    chat: [], match: null, g: null, ready: new Set(), timer: null, sig: '', leadUntil: 0, clients: new Set(), lastActive: Date.now()
   };
   tables.set(t.code, t);
   return t;
@@ -81,13 +81,17 @@ function sanitize(t, seat) {
 
 function viewFor(t, seat) {
   return {
-    code: t.code, you: seat, isPublic: t.isPublic, host: t.host, phase: t.started ? 'play' : 'lobby',
+    code: t.code, you: seat, isPublic: t.isPublic, bots: !!t.bots, host: t.host, phase: t.started ? 'play' : 'lobby',
     seats: t.seats.map((s) => (s ? { name: s.name, bot: !s.human, connected: s.human ? s.connected : true } : { name: null, bot: false, connected: false })),
-    ready: Array.from(t.ready), state: sanitize(t, seat)
+    ready: Array.from(t.ready), state: sanitize(t, seat), chat: t.chat.slice(-300)
   };
 }
 
 function send(res, event, data) { res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'); }
+
+function soundToAll(t, type) {
+  t.clients.forEach((c) => { try { send(c.res, 'joker', { type }); } catch (e) { /* соединение закрыто */ } });
+}
 
 function broadcast(t) {
   t.lastActive = Date.now();
@@ -97,6 +101,7 @@ function broadcast(t) {
 /* ---------- Ход партии (то, что в одиночной игре делает страница) ---------- */
 
 function startMatch(t) {
+  if (!t.bots && humanSeats(t).length < 4) throw fail('Боты выключены: нужны 4 игрока.');
   t.seats.forEach((s, i) => { if (!s) t.seats[i] = { name: BOT_NAMES[i % BOT_NAMES.length], human: false, connected: true, afk: false }; });
   // бот с именем, совпадающим с чьим-то именем, получает номер
   const seen = {};
@@ -115,7 +120,7 @@ function botMove(t, seat) {
   const g = t.g;
   try {
     if (g.phase === 'bidding') D.placeBid(g, seat, D.botBid(g, seat));
-    else if (g.phase === 'play') { const mv = D.botPlay(g, seat); D.playCard(g, seat, mv.card.id, mv.opts); }
+    else if (g.phase === 'play') { const mv = D.botPlay(g, seat); D.playCard(g, seat, mv.card.id, mv.opts); if (mv.card.joker) soundToAll(t, 'joker'); }
   } catch (e) { /* состояние не меняем */ }
 }
 
@@ -238,6 +243,14 @@ function act(t, seat, b) {
       if (!t.started || m.stage !== 'game') throw fail('Сейчас не время ходить');
       const o = b.opts && typeof b.opts === 'object' ? { mode: b.opts.mode === 'dump' ? 'dump' : 'take', demand: typeof b.opts.demand === 'string' ? b.opts.demand : undefined } : undefined;
       D.playCard(t.g, seat, String(b.card), o); me.afk = false;
+      if (String(b.card) === 'JK') soundToAll(t, 'joker');
+      break;
+    }
+    case 'chat': {
+      const text = String(b.text || '').replace(/[<>&"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (!text) throw fail('Пустое сообщение');
+      t.chat.push({ seat, name: me.name, text, ts: Date.now() });
+      if (t.chat.length > 300) t.chat = t.chat.slice(-300);
       break;
     }
     case 'elim':
@@ -283,7 +296,7 @@ function leave(t, seat) {
 
 /* ---------- HTTP ---------- */
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png' };
 
 function json(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -308,7 +321,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/create' && req.method === 'POST') {
       if (tables.size > 300) throw fail('Сервер занят, попробуйте позже', 503);
       const b = await readBody(req);
-      const t = newTable(b.name, b.public);
+      const t = newTable(b.name, b.public, b.bots !== false);
       const seat = addHuman(t, b.name);
       t.host = seat;
       return json(res, 200, { code: t.code, token: t.seats[seat].token, seat });
@@ -354,9 +367,9 @@ const server = http.createServer(async (req, res) => {
 
     // Статические файлы
     const name = p === '/' ? '/index.html' : p;
-    const file = path.normalize(path.join(PUBLIC_DIR, name));
-    if (!file.startsWith(PUBLIC_DIR) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Не найдено'); }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': name === '/index.html' ? 'no-cache' : 'public, max-age=3600' });
+    const file = name === '/engine.js' ? path.join(__dirname, 'engine.js') : path.normalize(path.join(PUBLIC_DIR, name));
+    if ((name !== '/engine.js' && !file.startsWith(PUBLIC_DIR)) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Не найдено'); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     fs.createReadStream(file).pipe(res);
   } catch (e) {
     json(res, e.status || 500, { error: e.status ? e.message : 'Ошибка сервера' });
