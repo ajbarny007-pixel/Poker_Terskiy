@@ -1,0 +1,8 @@
+{
+  "name": "raspisnoy-poker",
+  "version": "1.0.0",
+  "description": "Расписной покер: сервер для игры онлайн",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
