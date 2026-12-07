@@ -337,6 +337,8 @@ function openCreate() {
   $('pubHint').textContent = 'Открытый стол виден всем в списке. Закрытый — вход только по коду или ссылке.';
   $('botsHint').textContent = 'Включены: пустые места займут боты. Выключены: нужны ровно 4 живых игрока.';
   $('createErr').textContent = '';
+  var cn = $('createName');
+  if (cn) cn.value = lsGet('rp-name') || '';
   openModal('createModal');
 }
 function markOnSel(containerId, prop, val) {
@@ -374,8 +376,10 @@ function menuClick(what) {
   if (what === 'decline-invite') { declineInvite(); return; }
 }
 function doCreateTable() {
+  var cn = $('createName');
+  if (cn && cn.value.trim()) lsSet('rp-name', cn.value.trim());
   var name = myName();
-  if (!name) { $('createErr').textContent = 'Сначала укажите имя в настройках игры.'; openSettingsModal(); return; }
+  if (!name) { $('createErr').textContent = 'Введите имя — по нему вас увидят другие игроки.'; if (cn) cn.focus(); return; }
   $('createErr').textContent = '';
   api('api/create', { name: name, public: pendingCreate.pub === 1, bots: pendingCreate.bots === 1 }).then(function (p) {
     closeModal('createModal');
@@ -886,7 +890,8 @@ function stopSolo() {
   if (chatOpen) closeChat();
 }
 function myName() {
-  var el = $('setName') || $('pname');
+  var cn = $('createName');
+  var el = (cn && cn.value && cn.value.trim()) ? cn : ($('setName') || $('pname'));
   var v = el && el.value ? el.value.trim() : '';
   if (v) lsSet('rp-name', v);
   return v || lsGet('rp-name') || '';
@@ -1139,6 +1144,9 @@ function newGame() {
 }
 document.addEventListener('click', function (e) {
   var t = e.target.closest('[data-act],[data-bid],[data-id],[data-jk],[data-mode],[data-elim],[data-vote],[data-game],[data-menu],[data-close],[data-felt],[data-deck],[data-emoji],[data-pub],[data-bots],[data-code]');
+  /* Тема хранится атрибутами data-felt/data-deck на <html>. Без этой проверки поиск
+     вверх по дереву доходил до <html> и любой клик считался выбором цвета стола. */
+  if (t && (t === document.documentElement || t === document.body)) t = null;
   /* Кнопки, распознаваемые по id */
   var byId = e.target.closest('#musicSwitch,#jokerSwitch,#createGo,#joinGo,#copyLink,#copyCode,#gotoLobby,#chatSend,#menuBtn,#newBtn,#rulesBtn,#chatBtn,#saveName');
   if (byId && byId.id === 'saveName') { saveName(); return; }

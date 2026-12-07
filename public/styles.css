@@ -571,6 +571,8 @@ body.menu .wrap { display: none; }
 .switch.on { background: var(--gold); border-color: var(--gold); }
 .switch.on .knob { transform: translateX(24px); background: #231a05; }
 .namerow { display: flex; gap: 8px; }
+#createName { font: inherit; font-size: 1.1rem; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.28); color: inherit; width: 100%; }
+#createName:focus { border-color: var(--gold); outline: none; }
 .namerow input { flex: 1; min-width: 0; font: inherit; font-size: 1.1rem; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.28); color: inherit; }
 .namerow input:focus { border-color: var(--gold); outline: none; }
 #nameStatus.ok { color: var(--good); font-weight: 600; }
