@@ -948,7 +948,7 @@ function renderLobby(v) {
     '<div class="rowbtn"><button class="btn" type="button" data-act="copylink" data-link="' + esc(link) + '">Скопировать ссылку</button></div>' +
     '<ul class="seatlist">' + seats + '</ul>' +
     (v.you === v.host
-      ? '<p class="note">Игроков: ' + n + ' из 4.' + (v.bots === false ? ' Боты выключены: нужны ровно 4 игрока.' : ' Пустые места займут боты.') + ' Начинайте, когда все в сборе.</p><div class="rowbtn"><button class="btn primary" type="button" data-act="begin" data-bots="' + (v.bots === false ? '0' : '1') + '">Начать игру</button></div>'
+      ? '<p class="note">Игроков: ' + n + ' из 4.' + (v.bots === false ? ' Боты выключены: нужны ровно 4 игрока.' : ' Пустые места займут боты.') + ' Начинайте, когда все в сборе.</p><div class="rowbtn"><button class="btn primary" type="button" data-act="begin">Начать игру</button></div>'
       : '<p class="note">Ждём, пока хозяин стола начнёт игру.</p>') + '</div>';
   setTopButtons();
 }
@@ -1170,8 +1170,10 @@ document.addEventListener('click', function (e) {
   if (byId && byId.id === 'copyCode') { copyText($('inviteCode').textContent, 'Код скопирован'); return; }
   if (byId && byId.id === 'gotoLobby') { closeModal('inviteModal'); if (online) renderLobby(curView); return; }
   if (byId && byId.id === 'chatSend') { sendChat(); return; }
-  if (t && t.dataset.pub !== undefined) { pendingCreate.pub = parseInt(t.dataset.pub, 10); markOnSel('tableTypeSeg', 'pub', t.dataset.pub); $('pubHint').textContent = pendingCreate.pub === 1 ? 'Открытый стол виден всем в списке. Закрытый — вход только по коду или ссылке.' : 'Закрытый стол: войти можно только по коду или ссылке.'; return; }
-  if (t && t.dataset.bots !== undefined) { pendingCreate.bots = parseInt(t.dataset.bots, 10); markOnSel('botsSeg', 'bots', t.dataset.bots); $('botsHint').textContent = pendingCreate.bots === 1 ? 'Включены: пустые места займут боты. Выключены: нужны ровно 4 живых игрока.' : 'Выключены: нужны ровно 4 живых игрока, боты не участвуют.'; return; }
+  /* Переключатели типа стола и ботов — только внутри окна создания стола,
+     иначе любой элемент с таким атрибутом перехватывает клик. */
+  if (t && t.dataset.pub !== undefined && t.closest('#createModal')) { pendingCreate.pub = parseInt(t.dataset.pub, 10); markOnSel('tableTypeSeg', 'pub', t.dataset.pub); $('pubHint').textContent = pendingCreate.pub === 1 ? 'Открытый стол виден всем в списке. Закрытый — вход только по коду или ссылке.' : 'Закрытый стол: войти можно только по коду или ссылке.'; return; }
+  if (t && t.dataset.bots !== undefined && t.closest('#createModal')) { pendingCreate.bots = parseInt(t.dataset.bots, 10); markOnSel('botsSeg', 'bots', t.dataset.bots); $('botsHint').textContent = pendingCreate.bots === 1 ? 'Включены: пустые места займут боты. Выключены: нужны ровно 4 живых игрока.' : 'Выключены: нужны ровно 4 живых игрока, боты не участвуют.'; return; }
   if (!t) return;
   var onMenu = document.body.classList.contains('menu');
   try {
