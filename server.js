@@ -11,7 +11,7 @@ const D = require('./engine.js');
 
 const PORT = process.env.PORT || 3000;
 const K = process.env.RP_FAST ? 0.02 : 1;          // ускорение для автотестов
-const TURN_MS = 45000;                              // сколько ждём ход живого игрока, потом ходит бот
+const TURN_MS = 90000;                              // сколько ждём ход живого игрока, потом ходит бот (запас на открытый лист подсчёта)
 const OPT = D.MATCH_OPTIONAL;
 const BOT_NAMES = ['Лена', 'Макс', 'Саша', 'Ника', 'Тимур', 'Оля'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
