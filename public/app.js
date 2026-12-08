@@ -127,13 +127,21 @@ function closeRulesContent() {
 }
 
 /* ---------- Настройки внешнего вида и звука ---------- */
-var SETTINGS = { felt: 'green', deck: 'classic', music: false, jokerSound: true };
+var SETTINGS = { felt: 'green', deck: 'classic', music: false, jokerSound: true, cardSound: true, dealSound: true };
 var FELTS = ['green', 'blue', 'cherry', 'violet', 'graphite'];
 var DECKS = ['classic', 'vintage', 'aurora', 'royal'];
 function loadSettings() {
-  try { var s = JSON.parse(lsGet('rp-settings') || '{}'); SETTINGS.felt = FELTS.indexOf(s.felt) >= 0 ? s.felt : 'green'; SETTINGS.deck = DECKS.indexOf(s.deck) >= 0 ? s.deck : 'classic'; SETTINGS.jokerSound = s.jokerSound !== false; SETTINGS.music = s.music === true; } catch (e) { }
+  try {
+    var s = JSON.parse(lsGet('rp-settings') || '{}');
+    SETTINGS.felt = FELTS.indexOf(s.felt) >= 0 ? s.felt : 'green';
+    SETTINGS.deck = DECKS.indexOf(s.deck) >= 0 ? s.deck : 'classic';
+    SETTINGS.jokerSound = s.jokerSound !== false;
+    SETTINGS.cardSound = s.cardSound !== false;
+    SETTINGS.dealSound = s.dealSound !== false;
+    SETTINGS.music = s.music === true;
+  } catch (e) { }
 }
-function saveSettings() { lsSet('rp-settings', JSON.stringify({ felt: SETTINGS.felt, deck: SETTINGS.deck, jokerSound: SETTINGS.jokerSound, music: SETTINGS.music })); }
+function saveSettings() { lsSet('rp-settings', JSON.stringify({ felt: SETTINGS.felt, deck: SETTINGS.deck, jokerSound: SETTINGS.jokerSound, cardSound: SETTINGS.cardSound, dealSound: SETTINGS.dealSound, music: SETTINGS.music })); }
 function applyTheme() {
   document.documentElement.setAttribute('data-felt', SETTINGS.felt);
   document.documentElement.setAttribute('data-deck', SETTINGS.deck);
@@ -161,6 +169,42 @@ function playJokerSound() {
       o.connect(g); g.connect(ctx.destination);
       o.start(t + i * 0.055); o.stop(t + i * 0.055 + 0.42);
     });
+  } catch (e) { }
+}
+/* Короткий «шлепок» карты о стол: низкий глухой импульс с быстрым затуханием. */
+function playCardSound() {
+  if (!SETTINGS.cardSound) return;
+  var ctx = ensureAudio(); if (!ctx) return;
+  try {
+    var t = ctx.currentTime;
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(300, t);
+    o.frequency.exponentialRampToValueAtTime(190, t + 0.1);
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.11);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(t); o.stop(t + 0.13);
+  } catch (e) { }
+}
+/* Шелест раздачи: несколько коротких высоких импульсов подряд. */
+function playDealSound() {
+  if (!SETTINGS.dealSound) return;
+  var ctx = ensureAudio(); if (!ctx) return;
+  try {
+    var t0 = ctx.currentTime;
+    for (var i = 0; i < 5; i++) {
+      var t = t0 + i * 0.05;
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(900 + i * 60, t);
+      o.frequency.exponentialRampToValueAtTime(1200 + i * 60, t + 0.04);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.11, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0006, t + 0.045);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + 0.05);
+    }
   } catch (e) { }
 }
 /* Фоновая музыка: тихое спокойное арпеджио (Am – F – C – G) с мягким басом.
@@ -235,19 +279,33 @@ function chatHTML() {
   el.innerHTML = out;
   el.scrollTop = el.scrollHeight;
 }
+function setBadge(n) {
+  var b = $('chatBadge');
+  if (!b) return;
+  if (n > 0) { b.hidden = false; b.textContent = n > 99 ? '99+' : String(n); }
+  else { b.hidden = true; b.textContent = ''; }
+}
 function openChat() {
   chatOpen = true;
   unread = 0;
-  var b = $('chatBtn'); if (b) { b.classList.remove('unread'); b.removeAttribute('data-unread'); }
-  $('chatWrap').hidden = false;
-  $('chatBtn').setAttribute('aria-expanded', 'true');
+  setBadge(0);
+  var btn = $('chatBtn'); if (btn) btn.setAttribute('aria-expanded', 'true');
+  var wrap = $('chatWrap');
+  wrap.hidden = false;
+  var fl = wrap.querySelector('.chat-float');
+  if (fl) fl.classList.remove('closing');
   chatHTML();
   var i = $('chatInput'); if (i) i.focus();
 }
 function closeChat() {
+  if (!chatOpen) { $('chatWrap').hidden = true; return; }
   chatOpen = false;
-  $('chatWrap').hidden = true;
-  $('chatBtn').setAttribute('aria-expanded', 'false');
+  var btn = $('chatBtn'); if (btn) btn.setAttribute('aria-expanded', 'false');
+  var wrap = $('chatWrap');
+  var fl = wrap.querySelector('.chat-float');
+  if (REDUCED || !fl) { wrap.hidden = true; return; }
+  fl.classList.add('closing');
+  setTimeout(function () { wrap.hidden = true; fl.classList.remove('closing'); }, 220);
 }
 function sendChat() {
   var i = $('chatInput'), v = (i.value || '').trim();
@@ -270,8 +328,7 @@ function noteChat(newMsgs) {
   var freshOthers = newMsgs.filter(function (m) { return m.seat !== ME && m.ts > prevTs; });
   if (freshOthers.length) {
     unread = (unread || 0) + freshOthers.length;
-    b.classList.add('unread');
-    b.setAttribute('data-unread', String(unread));
+    setBadge(unread);
   }
   lastChatTs = newMsgs.length ? newMsgs[newMsgs.length - 1].ts : prevTs;
 }
@@ -328,6 +385,8 @@ function refreshSettingsUI() {
   for (var j = 0; j < d.length; j++) d[j].classList.toggle('on', d[j].dataset.deck === SETTINGS.deck);
   syncSwitch($('musicSwitch'), SETTINGS.music);
   syncSwitch($('jokerSwitch'), SETTINGS.jokerSound);
+  var cs = $('cardSoundSwitch'); if (cs) syncSwitch(cs, SETTINGS.cardSound);
+  var ds = $('dealSoundSwitch'); if (ds) syncSwitch(ds, SETTINGS.dealSound);
 }
 var pendingCreate = { pub: 1, bots: 1 };
 function openCreate() {
@@ -468,16 +527,66 @@ function shiftHand(snap) {
     el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
   });
 }
+/* Очки за круг всплывают над каждым игроком: без окна и без нажатий. */
+function showRoundPoints() {
+  if (!g || !g.history || !g.history.length) return;
+  var h = g.history[g.history.length - 1];
+  if (!h || !h.points) return;
+  var nb = g.rules.noBids;
+  var host = {};
+  host[ME] = document.querySelector('.me');
+  [1, 2, 3].forEach(function (p) { host[(ME + p) % 4] = document.querySelector('.seat[data-seat="' + ((ME + p) % 4) + '"]'); });
+  for (var s = 0; s < 4; s++) {
+    var el = host[s];
+    if (!el) continue;
+    var pts = h.points[s];
+    var cls;
+    if (nb) cls = pts > 0 ? 'good' : pts < 0 ? 'bad' : 'meh';
+    else cls = kind(h.bids[s], h.taken[s]) === 'good' ? 'good' : kind(h.bids[s], h.taken[s]) === 'bad' ? 'bad' : 'over';
+    var pop = document.createElement('div');
+    pop.className = 'points-pop ' + cls;
+    pop.textContent = String(Math.abs(pts));
+    el.appendChild(pop);
+    if (REDUCED || !pop.animate) {
+      (function (p) { setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 2600); })(pop);
+      continue;
+    }
+    var a = pop.animate([
+      { opacity: 0, transform: 'translateX(-50%) scale(.5)' },
+      { opacity: 1, transform: 'translateX(-50%) scale(1.2)', offset: .35 },
+      { opacity: 1, transform: 'translateX(-50%) scale(1)', offset: .55 },
+      { opacity: 1, transform: 'translateX(-50%) scale(1)', offset: .85 },
+      { opacity: 0, transform: 'translateX(-50%) translateY(-30px) scale(1)' }
+    ], { duration: 2600, delay: 200, easing: 'ease-out', fill: 'forwards' });
+    a.onfinish = function () { if (pop.parentNode) pop.parentNode.removeChild(pop); };
+  }
+}
+/* Подсказка «Раздает: имя» и подсветка сдающего на время раздачи. */
+function showDealerHint() {
+  var el = g.dealer === ME ? document.querySelector('.me') : document.querySelector('.seat[data-seat="' + g.dealer + '"]');
+  if (!el) return;
+  el.classList.add('dealing');
+  var lab = document.createElement('div');
+  lab.className = 'deal-label';
+  lab.textContent = 'Раздаёт: ' + (g.dealer === ME ? 'вы' : NAMES[g.dealer]);
+  el.appendChild(lab);
+  setTimeout(function () {
+    el.classList.remove('dealing');
+    if (lab.parentNode) lab.parentNode.removeChild(lab);
+  }, 2200);
+}
 function dealAnim() {
+  showDealerHint();
+  playDealSound();
   if (REDUCED) return;
   var src = g.dealer === ME ? document.querySelector('.hand') : document.querySelector('.seat[data-seat="' + g.dealer + '"] .backs');
   var mid = document.querySelector('.trick');
   if (!src || !mid) return;
   var sr = src.getBoundingClientRect(), mr = mid.getBoundingClientRect();
   var from = { cx: sr.left + sr.width / 2, cy: sr.top + sr.height / 2, w: 30 };
-  document.querySelectorAll('.hand .card').forEach(function (el, i) { flyFrom(el, from, { ms: 480, delay: i * 70, fade: true }); });
-  document.querySelectorAll('.seat .backs').forEach(function (el, i) { flyFrom(el, from, { ms: 480, delay: 60 + i * 140, fade: true }); });
-  flyFrom(document.querySelector('.trumpbox .card'), { cx: mr.left + mr.width / 2, cy: mr.top + mr.height / 2, w: 30 }, { ms: 520, delay: 380, fade: true });
+  document.querySelectorAll('.hand .card').forEach(function (el, i) { flyFrom(el, from, { ms: 600, delay: i * 90, fade: true }); });
+  document.querySelectorAll('.seat .backs').forEach(function (el, i) { flyFrom(el, from, { ms: 600, delay: 60 + i * 90, fade: true }); });
+  flyFrom(document.querySelector('.trumpbox .card'), { cx: mr.left + mr.width / 2, cy: mr.top + mr.height / 2, w: 30 }, { ms: 620, delay: 420, fade: true });
 }
 function collectAnim(winner) {
   if (REDUCED) return 0;
@@ -605,12 +714,12 @@ function panelHTML() {
         return '<button type="button" data-jk="' + st + '" aria-label="Потребовать старшую карту масти ' + D.SUIT_NAME[st] + '"' +
           (st === 'H' || st === 'D' ? ' class="red"' : '') + '>' + D.SUIT_SYMBOL[st] + (st === g.trump ? '<small>козырь</small>' : '') + '</button>';
       }).join('');
-      return '<div class="panel"><h2>Требование Джокера</h2><p class="note">Джокер берёт кон. Остальные обязаны сыграть свою старшую карту масти:</p>' +
+      return '<div class="panel center"><h2>Требование Джокера</h2><p class="note">Джокер берёт кон. Остальные обязаны сыграть свою старшую карту масти:</p>' +
         '<div class="jk four">' + ds + '</div>' +
         '<button class="btn quiet" type="button" data-jk="back">Назад</button></div>';
     }
     var lead = g.trick.length === 0;
-    return '<div class="panel"><h2>Как сыграть Джокер?</h2>' +
+    return '<div class="panel center"><h2>Как сыграть Джокер?</h2>' +
       '<div class="jk ' + (lead ? 'three' : 'two') + '">' +
       '<button type="button" data-jk="take">Бить<small>берёт кон</small></button>' +
       (lead ? '<button type="button" data-jk="demand">Требование<small>старшая карта масти</small></button>' : '') +
@@ -627,33 +736,53 @@ function panelHTML() {
     var note = '';
     if (f === 0) note = '<p class="note">Обязон: у остальных в сумме ' + g.rules.handSize + ', пасовать нельзя.</p>';
     else if (f !== null) note = '<p class="note">Вы заказываете последним: нельзя заказать ' + f + ' (сумма заказов не может быть ' + g.rules.handSize + ').</p>';
-    return '<div class="panel"><h2>Ваш заказ</h2><div class="bids">' + b + '</div>' + note + '</div>';
+    return '<div class="panel center"><h2>Ваш заказ</h2><div class="bids">' + b + '</div>' + note + '</div>';
   }
-  if (g.phase === 'roundEnd' || g.phase === 'gameEnd') {
+  /* Конец круга больше не показывает панель: очки всплывают над игроками,
+     а следующий круг начинается автоматически (см. step()). */
+  if (g.phase === 'gameEnd') {
     var h = g.history[g.history.length - 1];
-    var nb = g.rules.noBids, end = g.phase === 'gameEnd';
+    var nb = g.rules.noBids;
+    var head = '<h2>' + (match ? 'Игра ' + match.games.length + ' окончена: ' + MODE_NAME[mode] : 'Партия окончена') + '</h2>';
     var rows = h.points.map(function (pt, s) {
-      var left = nb ? NAMES[s] + ': взято ' + h.taken[s] : NAMES[s] + ': заказ ' + bidLabel(h.bids[s]) + ', взято ' + h.taken[s];
-      var right = nb && !end ? '<span class="pt meh">очки в конце игры</span>' : '<span class="pt ' + ptClass(h, s) + '">' + fmt(pt) + '</span>';
-      return '<li><span>' + left + '</span>' + right + '</li>';
+      return '<li><span>' + NAMES[s] + '</span><span class="pt ' + (pt > 0 ? 'good' : pt < 0 ? 'bad' : 'meh') + '">' + fmt(g.totals[s]) + '</span></li>';
     }).join('');
-    var head = '<h2>Итоги круга ' + h.round + '</h2>';
-    var tail;
-    if (end) {
-      head = '<h2>' + (match ? 'Игра ' + match.games.length + ' окончена: ' + MODE_NAME[mode] : 'Партия окончена') + '</h2>';
-      rows = h.points.map(function (pt, s) {
-        return '<li><span>' + NAMES[s] + '</span><span class="pt ' + (pt > 0 ? 'good' : pt < 0 ? 'bad' : 'meh') + '">' + fmt(g.totals[s]) + '</span></li>';
-      }).join('');
-      tail = match ? '<button class="btn primary" type="button" data-act="mnext">' + (online ? readyLabel('Дальше') : 'Дальше') + '</button>' : '<button class="btn primary" type="button" data-act="new">Сыграть ещё</button>';
-    } else {
-      tail = '<button class="btn primary" type="button" data-act="next">' + (online ? readyLabel('Следующий круг') : 'Следующий круг') + '</button>';
-    }
+    var tail = match ? '<button class="btn primary" type="button" data-act="mnext">' + (online ? readyLabel('Дальше') : 'Дальше') + '</button>' : '<button class="btn primary" type="button" data-act="new">Сыграть ещё</button>';
     return '<div class="panel">' + head + '<ul class="res">' + rows + '</ul>' + tail + '</div>';
   }
   return '';
 }
-/* ---------- Лист подсчёта: одна таблица на все игры ---------- */
-function colsOrder() {
+/* Затемнение под центральной панелью действия: есть панель — есть скрим. */
+function syncPanelScrim() {
+  var panel = document.querySelector('.panel.center');
+  var scrim = $('panelScrim');
+  if (panel && !scrim) {
+    scrim = document.createElement('div');
+    scrim.id = 'panelScrim';
+    scrim.className = 'panel-scrim';
+    document.body.appendChild(scrim);
+  } else if (!panel && scrim && scrim.parentNode) {
+    scrim.parentNode.removeChild(scrim);
+  }
+}
+/* Плавно убираем центральную панель (заказ/Джокер) и затемняющий слой, затем выполняем действие. */
+function closePanel(after) {
+  var panel = document.querySelector('.panel.center');
+  var scrim = $('panelScrim');
+  var done = false;
+  function finish() {
+    if (done) return;
+    done = true;
+    if (scrim && scrim.parentNode) scrim.parentNode.removeChild(scrim);
+    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    if (after) after();
+  }
+  if (REDUCED || !panel) { finish(); return; }
+  panel.classList.add('closing');
+  if (scrim) scrim.classList.add('closing');
+  setTimeout(finish, 230);
+}
+/* ---------- Лист подсчёта: одна таблица на все игры ---------- */function colsOrder() {
   if (!g) return [0, 1, 2, 3];
   if (drawK !== null && drawK < g.drawLog.length) return [0, 1, 2, 3];
   var fd = match && match.firstDealer !== null ? match.firstDealer : g.firstDealer;
@@ -878,7 +1007,8 @@ function toast(msg) {
 function setTopButtons() {
   var mb = $('menuBtn'), nb = $('newBtn'), cb = $('chatBtn');
   $('sheetBtn').hidden = !match;
-  if (cb) cb.hidden = !online;
+  /* Кнопка чата — в нижнем правом углу, видна только за столом с людьми. */
+  if (cb) cb.hidden = !online || document.body.classList.contains('menu');
   var inMenu = document.body.classList.contains('menu');
   if (mb) { mb.hidden = !(netOK || inMenu) || inMenu; mb.textContent = online ? 'Выйти из-за стола' : 'Меню'; }
   nb.hidden = !!online || !match;
@@ -979,12 +1109,14 @@ function applyView(v) {
   else if (oldPhase !== 'trickEnd' && g.trick.length > oldTrick.length) {
     g.trick.slice(oldTrick.length).forEach(function (t) {
       if (t.seat === ME) return;
+      if (!t.card.joker) playCardSound();
       var b = document.querySelector('.seat[data-seat="' + t.seat + '"] .backs');
       if (b) flights.push({ sel: '.trick [data-fid="' + t.card.id + '"]', from: fromRect(b.getBoundingClientRect()), ms: 460 });
     });
   }
   if (!(jokerPick && g.phase === 'play' && g.turn === ME)) jokerPick = false;
   render();
+  if (oldPhase !== 'roundEnd' && g.phase === 'roundEnd') showRoundPoints();
   if (g.phase === 'trickEnd') {
     clearTimeout(collectTimer);
     collectTimer = setTimeout(function () { if (g && g.phase === 'trickEnd') collectAnim(g.trickWinner); }, 1100);
@@ -1022,6 +1154,7 @@ function onlineClick(t) {
     else if (lead && D.SUITS.indexOf(v) >= 0) opts = { mode: 'take', demand: v };
     else return true;
     flyHuman('JK'); jokerPick = false;
+    closePanel();
     act('play', { card: 'JK', opts: opts });
     return true;
   }
@@ -1029,6 +1162,7 @@ function onlineClick(t) {
     if (g.phase === 'play' && g.turn === ME) {
       if (d.id === 'JK') { if (D.legalCards(g, ME).some(function (c) { return c.joker; })) { jokerPick = 'choose'; render(); } return true; }
       flyHuman(d.id);
+      playCardSound();
       act('play', { card: d.id });
     }
     return true;
@@ -1070,6 +1204,7 @@ function render() {
     '<div class="hand">' + handHTML() + '</div>' +
     '</div>';
   sideHTML();
+  syncPanelScrim();
   runFlights();
   if (dealing) { dealing = false; dealAnim(); }
   else if (document.querySelectorAll('.hand [data-id]').length !== nBefore) shiftHand(before);
@@ -1091,6 +1226,7 @@ function step() {
       var seat = g.turn, m = D.botPlay(g, seat);
       var b = document.querySelector('.seat[data-seat="' + seat + '"] .backs');
       if (b) flights.push({ sel: '.trick [data-fid="' + m.card.id + '"]', from: fromRect(b.getBoundingClientRect()), ms: 460 });
+      if (!m.card.joker) playCardSound();
       D.playCard(g, seat, m.card.id, m.opts);
       step();
     }, 850 + lead);
@@ -1099,6 +1235,14 @@ function step() {
       var wait = collectAnim(g.trickWinner);
       timer = setTimeout(function () { D.collectTrick(g); step(); }, wait);
     }, 1150);
+  } else if (p === 'roundEnd') {
+    /* Очки всплывают над игроками, следующий круг начинается сам через 3 секунды. */
+    showRoundPoints();
+    timer = setTimeout(function () {
+      if (!g || g.phase !== 'roundEnd') return;
+      D.startRound(g);
+      step();
+    }, REDUCED ? 1200 : 3000);
   }
 }
 function toggleSheet() {
@@ -1148,9 +1292,11 @@ document.addEventListener('click', function (e) {
      вверх по дереву доходил до <html> и любой клик считался выбором цвета стола. */
   if (t && (t === document.documentElement || t === document.body)) t = null;
   /* Кнопки, распознаваемые по id */
-  var byId = e.target.closest('#musicSwitch,#jokerSwitch,#createGo,#joinGo,#copyLink,#copyCode,#gotoLobby,#chatSend,#menuBtn,#newBtn,#rulesBtn,#chatBtn,#saveName');
+  var byId = e.target.closest('#musicSwitch,#jokerSwitch,#cardSoundSwitch,#dealSoundSwitch,#createGo,#joinGo,#copyLink,#copyCode,#gotoLobby,#chatSend,#menuBtn,#newBtn,#rulesBtn,#chatBtn,#saveName');
   if (byId && byId.id === 'saveName') { saveName(); return; }
   if (t || byId) { ensureAudio(); if (SETTINGS.music && !musicOn) startMusic(); }
+  if (byId && byId.id === 'cardSoundSwitch') { SETTINGS.cardSound = !SETTINGS.cardSound; saveSettings(); syncSwitch(byId, SETTINGS.cardSound); if (SETTINGS.cardSound) { playCardSound(); toast('🃏 Звук хода включён'); } else { toast('🃏 Звук хода выключен'); } return; }
+  if (byId && byId.id === 'dealSoundSwitch') { SETTINGS.dealSound = !SETTINGS.dealSound; saveSettings(); syncSwitch(byId, SETTINGS.dealSound); if (SETTINGS.dealSound) { playDealSound(); toast('🎴 Звук раздачи включён'); } else { toast('🎴 Звук раздачи выключен'); } return; }
   /* --- новые экраны и настройки --- */
   if (t && t.dataset.menu) { menuClick(t.dataset.menu); return; }
   if (t && t.dataset.close) { closeModal(t.dataset.close); return; }
@@ -1215,9 +1361,11 @@ document.addEventListener('click', function (e) {
       if (match && match.stage === 'vote' && match.vote.done) { D.matchAfterVote(match); afterMatchStep(); }
       return;
     }
-    if (t.dataset.act === 'next') { if (g.phase === 'roundEnd') { D.startRound(g); step(); } return; }
+    if (t.dataset.act === 'next') { if (g.phase === 'roundEnd') { closePanel(function () { D.startRound(g); step(); }); } return; }
     if (t.dataset.bid !== undefined) {
-      if (g.phase === 'bidding' && g.turn === 0) { D.placeBid(g, 0, parseInt(t.dataset.bid, 10)); step(); }
+      if (g.phase === 'bidding' && g.turn === 0) {
+        closePanel(function () { D.placeBid(g, 0, parseInt(t.dataset.bid, 10)); step(); });
+      }
       return;
     }
     if (t.dataset.jk !== undefined) {
@@ -1242,6 +1390,7 @@ document.addEventListener('click', function (e) {
           return;
         }
         flyHuman(t.dataset.id);
+        playCardSound();
         D.playCard(g, 0, t.dataset.id); step();
       }
     }

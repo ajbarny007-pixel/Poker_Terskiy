@@ -113,12 +113,12 @@ button { font: inherit; color: inherit; }
   border-radius: 14px; background: rgba(0, 0, 0, .22); border: 1px solid var(--line);
   color: var(--muted); font-size: .9rem; line-height: 1.2;
 }
-.trumpbox .card { --cw: 36px; }
+.trumpbox .card { --cw: 48px; }
 .trumpbox .tx { display: grid; gap: 1px; min-width: 0; }
-.trumpbox .tx b { color: var(--text); font-size: 1.02rem; font-weight: 600; }
-.trumpbox .sym { font-size: 1.55rem; line-height: 1; color: var(--text); }
+.trumpbox .tx b { color: var(--text); font-size: 1.15rem; font-weight: 600; }
+.trumpbox .sym { font-size: 1.85rem; line-height: 1; color: var(--text); }
 .trumpbox .sym.red { color: var(--bad); }
-.trumpbox small { font-size: .78rem; color: var(--gold); }
+.trumpbox small { font-size: .82rem; color: var(--gold); }
 @media (max-width: 640px) { .trumpbox { flex-direction: column; align-items: flex-start; gap: 4px; } }
 .center { grid-area: center; display: grid; gap: 8px; justify-items: center; align-content: start; min-width: 0; }
 .goal { color: var(--gold); font-size: .95rem; text-align: center; min-height: 1.2em; text-wrap: balance; }
@@ -143,6 +143,23 @@ button { font: inherit; color: inherit; }
 .me .who { gap: 8px; }
 .panel { width: 100%; max-width: 440px; background: rgba(0, 0, 0, .24); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
 .panel h2 { margin: 0; font: 700 1.2rem/1.2 var(--font-display); letter-spacing: .02em; }
+/* Панель действия (заказ, Джокер): по центру экрана поверх стола, чтобы не вызывать прокрутку. */
+.panel.center {
+  position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(440px, 92vw); max-width: none; max-height: 88dvh; overflow-y: auto;
+  background: #10312c; border: 2px solid var(--gold);
+  box-shadow: 0 0 40px rgba(230, 180, 80, .22), 0 20px 60px rgba(0, 0, 0, .6);
+  animation: panelIn .22s cubic-bezier(.2, .8, .2, 1);
+  padding: 18px;
+}
+.panel-scrim { position: fixed; z-index: 40; inset: 0; background: rgba(0, 0, 0, .55); animation: fadein .18s ease-out; }
+.panel.center.closing { animation: panelOut .22s ease-in forwards; pointer-events: none; }
+.panel-scrim.closing { animation: fadeout .22s ease-in forwards; }
+@keyframes panelIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes panelOut { from { opacity: 1; transform: translate(-50%, -50%) scale(1); } to { opacity: 0; transform: translate(-50%, -50%) scale(.92); } }
+@keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
+@media (max-width: 640px) { .panel.center { width: 90vw; padding: 14px; } }
+@media (prefers-reduced-motion: reduce) { .panel.center, .panel-scrim { animation: none; } }
 .bids { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
 .bids button {
   min-height: 50px; border-radius: 12px; border: 1px solid var(--line); background: var(--felt);
@@ -490,7 +507,8 @@ body.menu .wrap { display: none; }
   display: grid; place-items: center; padding: 24px;
   background: radial-gradient(120% 90% at 50% 35%, var(--felt-hi), var(--felt) 70%, #071612);
 }
-.menu-screen[hidden] { display: none; }
+.menu-screen[hidden] { display: none; visibility: hidden; }
+/* Скрытое меню не должно участвовать в поиске элементов (visibility выгоняет из дерева доступности). */
 .menu-panel { position: relative; width: min(560px, 100%); display: grid; gap: 20px; }
 .menu-title { text-align: center; display: grid; gap: 6px; }
 .menu-title h1 {
@@ -580,13 +598,41 @@ body.menu .wrap { display: none; }
 .invt-link { color: var(--gold); word-break: break-all; font-weight: 600; }
 
 /* ============ Чат ============ */
-.chat-wrap { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; pointer-events: none; }
+/* Нижняя шторка фиксированного размера: не масштабируется, не перекрывает стол целиком. */
+.chat-wrap { position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; pointer-events: none; display: flex; justify-content: center; }
 .chat-wrap[hidden] { display: none; }
 .chat-float {
-  pointer-events: auto; width: min(430px, calc(100vw - 32px)); height: min(66vh, 560px);
+  pointer-events: auto;
+  width: min(400px, 95vw); height: 50vh;
   display: grid; grid-template-rows: auto 1fr auto auto;
-  background: rgba(10, 26, 23, .98); border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
-  box-shadow: 0 24px 70px rgba(0,0,0,.6);
+  background: rgba(10, 26, 23, .99); border: 1px solid var(--line); border-bottom: 0;
+  border-radius: 18px 18px 0 0; overflow: hidden;
+  box-shadow: 0 -12px 50px rgba(0, 0, 0, .6);
+  animation: chatUp .26s cubic-bezier(.2, .8, .2, 1);
+}
+.chat-float.closing { animation: chatDown .22s ease-in forwards; }
+@keyframes chatUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes chatDown { from { transform: translateY(0); } to { transform: translateY(100%); } }
+/* Круглая кнопка чата в правом нижнем углу: только контур иконки. */
+.chat-fab {
+  position: fixed; z-index: 46; right: 20px; bottom: 20px;
+  width: 56px; height: 56px; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  background: rgba(10, 26, 23, .92); border: 1.5px solid var(--line); color: var(--gold);
+  transition: box-shadow .18s ease, border-color .18s ease, transform .18s ease;
+}
+.chat-fab[hidden] { display: none; }
+.chat-fab:hover, .chat-fab:focus-visible {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(230, 180, 80, .16), 0 0 22px rgba(230, 180, 80, .45);
+  transform: translateY(-2px);
+}
+.chat-fab:active { transform: translateY(0); }
+.fab-badge {
+  position: absolute; top: -2px; right: -2px;
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  background: var(--bad); color: #2a0b06; font: 700 .74rem/20px var(--font-body);
+  text-align: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .5);
 }
 .chat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: rgba(230,180,80,.06); }
 .chat-head h3 { margin: 0; font: 700 1.15rem var(--font-display); color: var(--gold); }
@@ -607,8 +653,35 @@ body.menu .wrap { display: none; }
 #chatBtn.unread::after { content: attr(data-unread); position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--bad); color: #fff; font-size: .72rem; display: grid; place-items: center; font-weight: 700; }
 #chatBtn { position: relative; }
 
+/* Всплывающие очки над местом игрока */
+.points-pop {
+  position: absolute; left: 50%; top: -6px; transform: translateX(-50%);
+  z-index: 12; pointer-events: none; white-space: nowrap;
+  font: 800 1.5rem/1 var(--font-card);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .75);
+}
+.points-pop.good { color: var(--good); }
+.points-pop.bad { color: var(--bad); }
+.points-pop.over { color: var(--gold); }
+.points-pop.meh { color: var(--muted); }
+.seat, .me { position: relative; }
+/* Подсветка сдающего во время раздачи */
+.seat.dealing, .me.dealing {
+  box-shadow: 0 0 0 2px var(--gold), 0 0 26px rgba(230, 180, 80, .45);
+  border-radius: 14px;
+}
+.deal-label {
+  position: absolute; left: 50%; top: -26px; transform: translateX(-50%);
+  z-index: 12; pointer-events: none; white-space: nowrap;
+  background: var(--gold); color: #231a05; border-radius: 999px;
+  padding: 2px 12px; font: 700 .82rem/1.5 var(--font-body);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .5);
+  animation: fadein .2s ease-out;
+}
+
 @media (max-width: 640px) {
   .deckpick { grid-template-columns: 1fr; }
   .menu-screen { padding: 16px; }
-  .chat-float { width: calc(100vw - 20px); height: min(74vh, 600px); }
+  .chat-float { width: min(400px, 95vw); height: 50vh; }
+  .chat-fab { right: 14px; bottom: 14px; width: 52px; height: 52px; }
 }
