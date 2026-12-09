@@ -22,11 +22,11 @@
     rounds: 4,
     handSize: 9,
     mode: 'nine', // 'nine' = «Девятка», 'dark' = «Тёмная», 'percent' = «Проценты», 'notrump' = «Бескозырка», 'gold' = «Золото», 'silver' = «Серебро», 'misere' = «Мизер»
-    points: { hit: 100, miss: -100, over: 10, pass: 5, darkBid: 3, darkHit: 300, darkMiss: -300, darkOver: 30,
+    points: { hit: 100, miss: -100, over: 30, pass: 50, darkBid: 3, darkHit: 300, darkMiss: -300, darkOver: 30,
       goldTrick: 100, goldZero: -500, miserClean: 500, miserOther: -300, miserTrick: -100 }
   };
-  /* «Проценты»: по 4 карты, заказ 0–4, очки «Девятки» ×3, перебор +30, сдержанный пас +50. */
-  var PERCENT_RULES = { handSize: 4, points: { hit: 300, miss: -300, over: 30, pass: 50, passBreak: 30 } };
+  /* «Проценты»: по 4 карты, заказ 0–4, очки «Девятки» ×3, перебор +90, сдержанный пас +150. */
+  var PERCENT_RULES = { handSize: 4, points: { hit: 300, miss: -300, over: 90, pass: 150, passBreak: 30 } };
 
   function mulberry32(seed) {
     var a = seed >>> 0;
@@ -463,7 +463,8 @@
 
 
   /* ---------- Полная партия «Расписного покера» ----------
-     4 обязательные игры (всегда одни и те же, в одном порядке) → 2 игры на выбор →
+     4 обязательные игры (всегда одни и те же, в одном порядке) → выбранные дополнительные
+     (состав задаётся при создании стола, порядок канонический: gold → silver → misere) →
      голосование за контрольную игру → (контрольная «Проценты» на 1 круг).
      Итог — сумма очков по всем сыгранным играм. */
   var MATCH_PLAN = ['nine', 'dark', 'percent', 'notrump'];
@@ -474,16 +475,20 @@
 
   function createMatch(opts) {
     opts = opts || {};
+    /* Дополнительные игры: 1–3 уникальных из MATCH_OPTIONAL; по умолчанию — все три.
+       Порядок игры фиксированный канонический: gold → silver → misere (среди выбранных). */
+    var optional = Array.isArray(opts.optional) ? opts.optional : MATCH_OPTIONAL.slice();
+    var picks = MATCH_OPTIONAL.filter(function (k) { return optional.indexOf(k) >= 0; });
     return {
       rng: opts.rng || Math.random,
       firstDealer: opts.dealer === undefined ? null : opts.dealer,
       humans: opts.humans || [0],  // места, за которыми сидят живые люди; остальные — боты
-      stage: 'draw',            // draw | game | elim | vote | done
+      stage: 'draw',            // draw | game | vote | done
       plan: MATCH_PLAN.slice(),
-      picks: [],                // две игры на выбор, которые остались после голосования (в порядке списка)
+      picks: picks,             // выбранные дополнительные игры, играются после обязательных
       games: [],                // сыгранные игры: { mode, totals, history }
       totals: [0, 0, 0, 0],
-      current: null, mode: null, recorded: null, vote: null, elim: null
+      current: null, mode: null, recorded: null, vote: null
     };
   }
 
@@ -505,64 +510,16 @@
     return m;
   }
 
-  /* Из «Золота», «Серебра» и «Мизера» играются только две. Какую убрать, решает общее голосование:
-     4 игрока и компьютер, у каждого один голос «убрать». Убирается игра с наибольшим числом
-     голосов; если лидеров несколько, случайно выбирает один из них компьютер (rng).
-     Оставшиеся две играются в порядке списка: «Золото», «Серебро», «Мизер».
-     Боты и компьютер голосуют случайно, голос игрока ставится через matchElimCast. */
-  var ELIM_VOTERS = [0, 1, 2, 3, 'comp'];
-
   function pickRandom(list, rng) { return list[Math.floor(rng() * list.length)]; }
 
-  function matchPrepareElim(m) {
-    m.elim = { votes: {}, counts: {}, removed: null, tie: false, tied: [], done: false };
-    ELIM_VOTERS.forEach(function (v) {
-      if (!isHuman(m, v)) m.elim.votes[v] = pickRandom(MATCH_OPTIONAL, m.rng);
-    });
-    m.stage = 'elim';
-    return m;
-  }
-
-  function matchElimResolve(m) {
-    var e = m.elim;
-    if (ELIM_VOTERS.some(function (v) { return e.votes[v] === undefined; })) return;
-    MATCH_OPTIONAL.forEach(function (k) { e.counts[k] = 0; });
-    ELIM_VOTERS.forEach(function (v) { e.counts[e.votes[v]]++; });
-    var top = Math.max.apply(null, MATCH_OPTIONAL.map(function (k) { return e.counts[k]; }));
-    e.tied = MATCH_OPTIONAL.filter(function (k) { return e.counts[k] === top; });
-    e.tie = e.tied.length > 1;
-    e.removed = e.tie ? pickRandom(e.tied, m.rng) : e.tied[0];
-    m.picks = MATCH_OPTIONAL.filter(function (k) { return k !== e.removed; });
-    e.done = true;
-  }
-
-  function matchElimCast(m, seat, game) {
-    var e = m.elim;
-    if (m.stage !== 'elim' || !e || e.done) throw new Error('Голосование уже закончено');
-    if (ELIM_VOTERS.indexOf(seat) < 0) throw new Error('Этот участник не голосует');
-    if (MATCH_OPTIONAL.indexOf(game) < 0) throw new Error('Такой игры нет в списке');
-    e.votes[seat] = game;
-    matchElimResolve(m);
-    return m;
-  }
-
-  function matchElimNext(m) {
-    if (m.stage !== 'elim' || !m.elim || !m.elim.done) throw new Error('Голосование не закончено');
-    matchStartGame(m, m.picks[0]);
-    return m;
-  }
-
+  /* Цепочка партии: игры 1–4 из plan → picks[0] → picks[1] → … → vote (Контрольная) → done.
+     Голосование за контрольную — без изменений. */
   function matchNext(m) {
     matchFinishGame(m);
     var played = m.games.length;
     if (played < 4) { matchStartGame(m, m.plan[played]); return m; }
-    if (played === 4) {
-      if (m.picks.length < 2) { matchPrepareElim(m); return m; }
-      matchStartGame(m, m.picks[0]); return m;
-    }
-    if (played === 5) { matchStartGame(m, m.picks[1]); return m; }
-    if (played === 6) { matchPrepareVote(m); return m; }
-    m.stage = 'done';
+    if (played < 4 + m.picks.length) { matchStartGame(m, m.picks[played - 4]); return m; }
+    matchPrepareVote(m);
     return m;
   }
 
@@ -626,7 +583,7 @@
     collectTrick: collectTrick, scoreRound: scoreRound, standings: standings,
     botBid: botBid, botPlay: botPlay, scoreNoBid: scoreNoBid,
     MATCH_PLAN: MATCH_PLAN, MATCH_OPTIONAL: MATCH_OPTIONAL, createMatch: createMatch, matchStartGame: matchStartGame,
-    matchFinishGame: matchFinishGame, matchNext: matchNext, matchElimCast: matchElimCast, matchElimNext: matchElimNext, matchLeaders: matchLeaders,
+    matchFinishGame: matchFinishGame, matchNext: matchNext, matchLeaders: matchLeaders,
     matchCast: matchCast, matchAfterVote: matchAfterVote, matchBotVote: matchBotVote, pickRandom: pickRandom
   };
 });

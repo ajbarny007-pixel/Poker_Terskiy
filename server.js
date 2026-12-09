@@ -12,7 +12,6 @@ const D = require('./engine.js');
 const PORT = process.env.PORT || 3000;
 const K = process.env.RP_FAST ? 0.02 : 1;          // ускорение для автотестов
 const TURN_MS = 90000;                              // сколько ждём ход живого игрока, потом ходит бот (запас на открытый лист подсчёта)
-const OPT = D.MATCH_OPTIONAL;
 const BOT_NAMES = ['Лена', 'Макс', 'Саша', 'Ника', 'Тимур', 'Оля'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -31,10 +30,23 @@ function cleanName(n) {
   n = String(n || '').replace(/[<>&"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
   return n || 'Игрок';
 }
-function newTable(name, isPublic, bots) {
+/* Дополнительные игры: подмножество gold/silver/misere без дублей, длина 1–3. */
+const OPT = D.MATCH_OPTIONAL;
+function parseOptional(raw) {
+  if (raw === undefined) return OPT.slice();
+  if (!Array.isArray(raw)) throw fail('Неверный состав дополнительных игр');
+  if (raw.length < 1 || raw.length > 3) throw fail('Дополнительных игр должно быть от 1 до 3');
+  for (const g of raw) {
+    if (OPT.indexOf(g) < 0) throw fail('Неизвестная дополнительная игра: ' + g);
+    if (raw.indexOf(g) !== raw.lastIndexOf(g)) throw fail('Дубли в списке дополнительных игр');
+  }
+  return raw.slice();
+}
+
+function newTable(name, isPublic, bots, optional) {
   const t = {
-    code: newCode(), isPublic: !!isPublic, bots: bots !== false, seats: [null, null, null, null], host: 0, started: false,
-    chat: [], match: null, g: null, ready: new Set(), timer: null, sig: '', leadUntil: 0, clients: new Set(), lastActive: Date.now()
+    code: newCode(), isPublic: !!isPublic, bots: bots !== false, optional, seats: [null, null, null, null], host: 0, started: false,
+    chat: [], match: null, g: null, ready: new Set(), timer: null, autoTimer: null, sig: '', leadUntil: 0, clients: new Set(), lastActive: Date.now()
   };
   tables.set(t.code, t);
   return t;
@@ -107,7 +119,7 @@ function startMatch(t) {
   const seen = {};
   t.seats.forEach((s) => { const n = s.name; seen[n] = (seen[n] || 0) + 1; if (seen[n] > 1) s.name = n + ' ' + seen[n]; });
   const humans = humanSeats(t);
-  t.match = D.createMatch({ humans });
+  t.match = D.createMatch({ humans, optional: t.optional });
   t.g = D.createGame({ rules: { mode: 'nine' } });
   D.drawForDealer(t.g);
   t.match.firstDealer = t.g.dealer;
@@ -136,6 +148,30 @@ function afterMatchStep(t) {
   if (t.match.stage === 'game') { t.g = t.match.current; t.leadUntil = Date.now() + 1400 * K; }
 }
 
+/* Автостарт дополнительных игр: после 4-й обязательной и каждой дополнительной (кроме последней)
+   переход к следующей игре через 5 секунд, без ожидания ready. Таймер отменяется при dropTable;
+   повторный begin/restart не плодит таймеров (clearAutoTimer перед постановкой). */
+function clearAutoTimer(t) {
+  if (t.autoTimer) { clearTimeout(t.autoTimer); t.autoTimer = null; }
+}
+function scheduleAutoNext(t) {
+  clearAutoTimer(t);
+  t.autoTimer = setTimeout(() => {
+    t.autoTimer = null;
+    if (!tables.has(t.code)) return; /* стол закрыт */
+    const m = t.match;
+    if (!m || m.stage !== 'game') return;
+    try { D.matchNext(m); afterMatchStep(t); t.sig = ''; tick(t); } catch (e) { console.error('автостарт', t.code, e.message); }
+  }, 5000 * K);
+}
+function isAutoNextGame(t) {
+  /* следующая — дополнительная игра: сыграно >= 3 обязательных и впереди picks */
+  const m = t.match;
+  if (!m || m.stage !== 'game') return false;
+  const g = m.current;
+  return !!g && g.phase === 'gameEnd' && m.games.length >= 3 && m.games.length < 4 + m.picks.length;
+}
+
 /* Что делать дальше и через сколько: по состоянию стола. */
 function plan(t) {
   const m = t.match;
@@ -161,18 +197,12 @@ function plan(t) {
     if (g.phase === 'roundEnd') return readyPlan(t, 9000, () => { D.startRound(g); t.leadUntil = Date.now() + 1400 * K; });
     if (g.phase === 'gameEnd') {
       D.matchFinishGame(m);
+      /* Дополнительные игры стартуют автоматически через 5 секунд (кроме последней — там vote).
+         Обязательные переходы 1→2→3→4 — прежние, по ready. */
+      if (isAutoNextGame(t)) { scheduleAutoNext(t); return null; }
       return readyPlan(t, 10000, () => { D.matchNext(m); afterMatchStep(t); });
     }
     return null;
-  }
-  if (m.stage === 'elim') {
-    const e = m.elim;
-    if (!e.done) {
-      const missing = humanSeats(t).filter((s) => e.votes[s] === undefined);
-      const allAuto = missing.every((s) => isAuto(t, s));
-      return { delay: (allAuto ? 1500 : 30000) * K, fn: () => missing.forEach((s) => { if (isAuto(t, s) || true) D.matchElimCast(m, s, D.pickRandom(OPT, Math.random)); }) };
-    }
-    return readyPlan(t, 12000, () => { D.matchElimNext(m); afterMatchStep(t); });
   }
   if (m.stage === 'vote') {
     const v = m.vote;
@@ -191,7 +221,7 @@ function signature(t) {
   if (!m) return 'lobby';
   const g = t.g;
   const conn = t.seats.map((s) => (s && s.human ? (s.connected ? 1 : 0) + (s.afk ? 'a' : '') : 'b')).join('');
-  return [m.stage, g && g.phase, g && g.turn, g && g.round, g && g.trick.length, m.games.length, m.elim && m.elim.done, m.vote && m.vote.done, Array.from(t.ready).join(''), conn].join('|');
+  return [m.stage, g && g.phase, g && g.turn, g && g.round, g && g.trick.length, m.games.length, m.vote && m.vote.done, Array.from(t.ready).join(''), conn].join('|');
 }
 
 /* Вызывается после любого изменения: рассылает состояние и ставит таймер следующего шага. */
@@ -214,6 +244,7 @@ function tick(t) {
 
 function dropTable(t) {
   clearTimeout(t.timer);
+  clearAutoTimer(t);
   t.clients.forEach((c) => { try { send(c.res, 'gone', {}); c.res.end(); } catch (e) { /* закрыто */ } });
   tables.delete(t.code);
 }
@@ -253,10 +284,6 @@ function act(t, seat, b) {
       if (t.chat.length > 300) t.chat = t.chat.slice(-300);
       break;
     }
-    case 'elim':
-      if (!t.started) throw fail('Игра не начата');
-      D.matchElimCast(m, seat, String(b.game)); me.afk = false;
-      break;
     case 'vote':
       if (!t.started) throw fail('Игра не начата');
       D.matchCast(m, seat, !!b.yes); me.afk = false;
@@ -264,7 +291,7 @@ function act(t, seat, b) {
     case 'ready': {
       if (!t.started) break;
       const g = t.g;
-      const ok = (m.stage === 'game' && (g.phase === 'roundEnd' || g.phase === 'gameEnd')) || (m.stage === 'elim' && m.elim.done) || (m.stage === 'vote' && m.vote.done);
+      const ok = (m.stage === 'game' && (g.phase === 'roundEnd' || g.phase === 'gameEnd')) || (m.stage === 'vote' && m.vote.done);
       if (ok) { t.ready.add(seat); me.afk = false; }
       break;
     }
@@ -321,7 +348,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/create' && req.method === 'POST') {
       if (tables.size > 300) throw fail('Сервер занят, попробуйте позже', 503);
       const b = await readBody(req);
-      const t = newTable(b.name, b.public, b.bots !== false);
+      const optional = parseOptional(b.optional);
+      const t = newTable(b.name, b.public, b.bots !== false, optional);
       const seat = addHuman(t, b.name);
       t.host = seat;
       return json(res, 200, { code: t.code, token: t.seats[seat].token, seat });
