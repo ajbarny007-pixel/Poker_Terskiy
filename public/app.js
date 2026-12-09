@@ -4,7 +4,6 @@ var D = window.Devyatka;
 var NAMES = ['Вы', 'Лена', 'Макс', 'Саша'];
 var ME = 0, BOTS = [false, true, true, true], online = null;
 function rel(s) { return (s - ME + 4) % 4; }
-function voterName(v) { return v === 'comp' ? 'Компьютер' : NAMES[v]; }
 var POS = ['b', 'l', 't', 'r'];
 var g = null, timer = null, drawK = null, jokerPick = false, mode = 'nine', match = null;
 var sheetOpen = false, flights = [], dealing = false, roundKey = null, scrollKey = null;
@@ -12,11 +11,6 @@ var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion
 var MODE_NAME = { nine: 'Девятка', dark: 'Тёмная', percent: 'Проценты', notrump: 'Бескозырка', gold: 'Золото', silver: 'Серебро', misere: 'Мизер', control: 'Контрольная' };
 var NOBID = { gold: 1, silver: 1, misere: 1 };
 var GOAL = { gold: 'Цель: взять как можно больше конов. Каждый кон +100, ни одного — −500', silver: 'Цель: взять как можно больше конов. Каждый кон +100, ни одного — −500', misere: 'Цель: не брать конов. Без конов +500, остальные −300' };
-var ELIM_DESC = {
-  gold: 'Как «Девятка», но без заказов. Каждый кон +100, круг без конов −500.',
-  silver: 'Как «Бескозырка», но без заказов. Каждый кон +100, круг без конов −500.',
-  misere: 'Не брать конов. Кто без конов +500, остальные −300.'
-};
 
 /* ---------- Правила игр ---------- */
 var RULES = {
@@ -35,8 +29,8 @@ var RULES = {
       '<ul><li>Заказ: сколько конов возьмёшь. Первым заказывает тот, кто ходит первым, сдающий заказывает последним.</li>' +
       '<li>Сдержал заказ (взял ровно столько): <strong>+100</strong> за каждый заказанный кон.</li>' +
       '<li>Недобор: <strong>−100</strong> за каждый заказанный кон.</li>' +
-      '<li>Перебор: всего <strong>+10</strong>, сколько бы ни перебрал.</li>' +
-      '<li>Заказ 0 — это пас. Сдержал пас (не взял ни одного кона): <strong>+5</strong>. Взял кон или больше: очки остаются прежними.</li>' +
+      '<li>Перебор: всего <strong>+30</strong>, сколько бы ни перебрал.</li>' +
+      '<li>Заказ 0 — это пас. Сдержал пас (не взял ни одного кона): <strong>+50</strong>. Взял кон или больше: очки остаются прежними.</li>' +
       '<li><strong>Обязон:</strong> сдающий (он заказывает последним) не может сделать заказ, при котором сумма всех заказов равна 9. Если у остальных троих в сумме 9, ему нельзя пасовать, он обязан заказать хотя бы один кон.</li></ul>' +
       '<h3>Джокер</h3>' +
       '<ul><li>Джокер игрок использует по своему усмотрению, в любой момент.</li>' +
@@ -60,7 +54,7 @@ var RULES = {
       '<ul><li>Каждому по <strong>4 карты</strong>. Из оставшейся колоды сверху берётся одна карта и открыто кладётся на неё: она задаёт козырную масть. Эта карта никому не достаётся.</li>' +
       '<li>В круге 4 кона, заказ от 0 до 4. Сумма заказов у сдающего не может быть равна 4 (обязон).</li>' +
       '<li>Очки как в «Девятке», но <strong>×3</strong>: выполнил заказ <strong>+300</strong> за каждый заказанный кон, недобор <strong>−300</strong> за каждый заказанный кон.</li>' +
-      '<li>Перебор: фиксированно <strong>+30</strong>. Сдержанный пас: фиксированно <strong>+50</strong>. Нарушенный пас: фиксированно <strong>+30</strong>.</li></ul>' +
+      '<li>Перебор: фиксированно <strong>+90</strong>. Сдержанный пас: фиксированно <strong>+150</strong>. Нарушенный пас: фиксированно <strong>+30</strong>.</li></ul>' +
       '<h3>Общее</h3>' +
       '<ul><li>Ход, Джокер, 4 круга и смена сдающего те же, что в «Девятке». Первым ходит игрок слева от сдающего.</li>' +
       '<li>Если сверху колоды оказался Джокер, круг бескозырный: козыря нет, перераздачи нет.</li></ul>'
@@ -72,7 +66,7 @@ var RULES = {
       '<li>Самая сильная карта в игре — Джокер. Дальше по старшинству: старшая карта бьёт младшую в масти кона.</li>' +
       '<li>Нужно отвечать в масть. Нет масти: сбрасывается любая карта, она кон не берёт. Кон берёт старшая карта масти, с которой пошли.</li></ul>' +
       '<h3>Общее</h3>' +
-      '<ul><li>Заказы, обязон и очки те же, что в «Девятке»: 9 карт, заказ 0–9, +100 за каждый заказанный кон, −100 за недобор, перебор +10, сдержанный пас +5.</li>' +
+      '<ul><li>Заказы, обязон и очки те же, что в «Девятке»: 9 карт, заказ 0–9, +100 за каждый заказанный кон, −100 за недобор, перебор +30, сдержанный пас +50.</li>' +
       '<li>Ход, Джокер (бить, подсунуть, требование), 4 круга и смена сдающего те же. Первым ходит игрок слева от сдающего.</li></ul>'
   },
   gold: {
@@ -104,7 +98,7 @@ var RULES = {
   },
   control: {
     title: 'Контрольная игра',
-    html: '<p>Это «Проценты» ровно на <strong>один круг</strong>: по 4 карты, открытая верхняя карта колоды задаёт козырь (Джокер сверху — бескозырный круг), заказ 0–4, очки ×3, перебор +30, пас +50, нарушенный пас +30.</p>' +
+    html: '<p>Это «Проценты» ровно на <strong>один круг</strong>: по 4 карты, открытая верхняя карта колоды задаёт козырь (Джокер сверху — бескозырный круг), заказ 0–4, очки ×3, перебор +90, пас +150, нарушенный пас +30.</p>' +
       '<p>Играется только если за неё проголосовало большинство.</p>'
   }
 };
@@ -416,9 +410,63 @@ function refreshSettingsUI() {
   var cs = $('cardSoundSwitch'); if (cs) syncSwitch(cs, SETTINGS.cardSound);
   var ds = $('dealSoundSwitch'); if (ds) syncSwitch(ds, SETTINGS.dealSound);
 }
-var pendingCreate = { pub: 1, bots: 1 };
+var pendingCreate = { pub: 1, bots: 1, optCount: 3, optGames: ['gold', 'silver', 'misere'] };
+/* Блок «Дополнительные игры»: рендер ✓/✗ по pendingCreate. Общая для окна создания
+   стола и окна соло-игры. container — узел, внутри которого .opt-game и .opt-count. */
+function renderOptionalBlock(container, hint) {
+  var games = container.querySelectorAll('.opt-game');
+  for (var i = 0; i < games.length; i++) {
+    var b = games[i], key = b.dataset.optgame;
+    var chosen = pendingCreate.optGames.indexOf(key) >= 0;
+    b.classList.toggle('on', chosen);
+    /* Количество 3: все три выбраны и заблокированы. Количество 2: невыбранная — locked. */
+    var locked = pendingCreate.optCount === 3 || (pendingCreate.optCount === 2 && !chosen);
+    b.classList.toggle('locked', locked);
+  }
+  var seg = container.querySelectorAll('.opt-count button');
+  for (var j = 0; j < seg.length; j++) seg[j].classList.toggle('on', parseInt(seg[j].dataset.optcount, 10) === pendingCreate.optCount);
+  if (hint) {
+    if (pendingCreate.optCount === 3) hint.textContent = 'После 4 обязательных игр сыграются все три дополнительные — в порядке: Золото, Серебро, Мизер.';
+    else hint.textContent = 'Выбрано: ' + pendingCreate.optGames.length + ' из ' + pendingCreate.optCount + '. После 4 обязательных игр сыграются выбранные — в порядке: Золото, Серебро, Мизер.';
+  }
+}
+/* Клик по строке игры / ячейке количества (событие внутри #createModal или окна соло). */
+function optionalBlockClick(t, container, hint) {
+  if (t.dataset.optcount !== undefined) {
+    var n = parseInt(t.dataset.optcount, 10);
+    if (n === pendingCreate.optCount) return true;
+    pendingCreate.optCount = n;
+    if (n === 3) pendingCreate.optGames = ['gold', 'silver', 'misere'];
+    else {
+      /* 3→1/2: выбор очищается; 2→1: оставляем первую */
+      pendingCreate.optGames = n === 1 ? [pendingCreate.optGames[0] || 'gold'] : pendingCreate.optGames.slice(0, 2);
+    }
+    renderOptionalBlock(container, hint);
+    return true;
+  }
+  if (t.dataset.optgame !== undefined) {
+    var key = t.dataset.optgame;
+    if (pendingCreate.optCount === 3) return true; /* все выбраны, заблокировано */
+    var idx = pendingCreate.optGames.indexOf(key);
+    if (pendingCreate.optCount === 1) {
+      /* одиночный выбор: клик по другой строке переносит выбор */
+      if (idx < 0) pendingCreate.optGames = [key];
+    } else if (idx >= 0) {
+      if (pendingCreate.optGames.length > 1) pendingCreate.optGames.splice(idx, 1); /* снять, но не опустошать */
+    } else {
+      if (pendingCreate.optGames.length >= pendingCreate.optCount) {
+        if (pendingCreate.optCount === 2) toast('Выберите ровно 2 игры');
+        return true;
+      }
+      pendingCreate.optGames.push(key);
+    }
+    renderOptionalBlock(container, hint);
+    return true;
+  }
+  return false;
+}
 function openCreate() {
-  pendingCreate = { pub: 1, bots: 1 };
+  pendingCreate = { pub: 1, bots: 1, optCount: 3, optGames: ['gold', 'silver', 'misere'] };
   markOnSel('tableTypeSeg', 'pub', '1');
   markOnSel('botsSeg', 'bots', '1');
   $('pubHint').textContent = 'Открытый стол виден всем в списке. Закрытый — вход только по коду или ссылке.';
@@ -426,6 +474,7 @@ function openCreate() {
   $('createErr').textContent = '';
   var cn = $('createName');
   if (cn) cn.value = lsGet('rp-name') || '';
+  renderOptionalBlock($('optCountSeg').parentNode, $('optHint'));
   openModal('createModal');
 }
 function markOnSel(containerId, prop, val) {
@@ -456,7 +505,7 @@ var pendingJoinCode = null;
 function menuClick(what) {
   if (what === 'create') { openCreate(); return; }
   if (what === 'settings') { openSettingsModal(); return; }
-  if (what === 'solo') { hideMainMenu(); newMatch(); return; }
+  if (what === 'solo') { showSoloModal(); return; }
   if (what === 'rules') { openRulesList(); return; }
   if (what === 'join') { pendingJoinCode = null; $('joinCode').value = pendingJoinCode || ''; $('joinErr').textContent = ''; openModal('joinModal'); return; }
   if (what === 'accept-invite') { acceptInvite(); return; }
@@ -468,7 +517,7 @@ function doCreateTable() {
   var name = myName();
   if (!name) { $('createErr').textContent = 'Введите имя — по нему вас увидят другие игроки.'; if (cn) cn.focus(); return; }
   $('createErr').textContent = '';
-  api('api/create', { name: name, public: pendingCreate.pub === 1, bots: pendingCreate.bots === 1 }).then(function (p) {
+  api('api/create', { name: name, public: pendingCreate.pub === 1, bots: pendingCreate.bots === 1, optional: pendingCreate.optGames }).then(function (p) {
     closeModal('createModal');
     hideMainMenu();
     connect(p.code, p.token);
@@ -791,7 +840,16 @@ function panelHTML() {
     var rows = h.points.map(function (pt, s) {
       return '<li><span>' + NAMES[s] + '</span><span class="pt ' + (pt > 0 ? 'good' : pt < 0 ? 'bad' : 'meh') + '">' + fmt(g.totals[s]) + '</span></li>';
     }).join('');
-    var tail = match ? '<button class="btn primary" type="button" data-act="mnext">' + (online ? readyLabel('Дальше') : 'Дальше') + '</button>' : '<button class="btn primary" type="button" data-act="new">Сыграть ещё</button>';
+    var tail;
+    if (!match) tail = '<button class="btn primary" type="button" data-act="new">Сыграть ещё</button>';
+    else if (match.games.length < 4 || match.games.length >= 4 + match.picks.length) {
+      /* следующая — обязательная или голосование за Контрольную: прежняя кнопка с ready */
+      tail = '<button class="btn primary" type="button" data-act="mnext">' + (online ? readyLabel('Дальше') : 'Дальше') + '</button>';
+    } else {
+      /* следующая — дополнительная: стартует автоматически (сервер 5с / соло 4с) */
+      var nextName = MODE_NAME[match.picks[match.games.length - 4]];
+      tail = '<p class="note auto-next">Следующая игра: «' + nextName + '». Старт автоматически…</p>';
+    }
     return '<div class="panel">' + head + '<ul class="res">' + rows + '</ul>' + tail + '</div>';
   }
   return '';
@@ -849,7 +907,7 @@ function sheetEntries() {
     var live = g.phase === 'gameEnd' ? null : g;
     return [{ mode: mode, done: g.phase === 'gameEnd', hist: g.history, totals: g.totals, rounds: g.rules.rounds, live: live }];
   }
-  var modes = match.plan.concat(match.picks.length === 2 ? match.picks : ['?', '?']);
+  var modes = match.plan.concat(match.picks);
   if (match.games.length > 6 || (match.stage === 'game' && match.mode === 'control')) modes.push('control');
   return modes.map(function (md, i) {
     if (i < match.games.length) {
@@ -876,7 +934,7 @@ function cellHTML(en, nb, h, cur, s) {
 }
 function blockHTML(en, cols, single) {
   var nb = !!NOBID[en.mode], ctrl = en.mode === 'control';
-  var label = en.mode === '?' ? 'Игра на выбор' : MODE_NAME[en.mode];
+  var label = MODE_NAME[en.mode];
   var span = en.rounds + (ctrl ? 0 : 1);
   var out = '';
   for (var r = 1; r <= en.rounds; r++) {
@@ -961,30 +1019,6 @@ function standHTML(totals, leaders) {
     return '<li' + (leaders && leaders.indexOf(r.seat) >= 0 ? ' class="lead"' : '') + '><span>' + (match.stage === 'done' ? r.place + ' место: ' : '') + NAMES[r.seat] + '</span><span>' + fmt(r.total) + '</span></li>';
   }).join('') + '</ul>';
 }
-function elimHTML() {
-  var e = match.elim;
-  var intro = '<p>Из «Золота», «Серебра» и «Мизера» играются только две. Голосуют пятеро: четыре игрока и компьютер. Каждый голосует за игру, которую нужно убрать. Убирается игра с наибольшим числом голосов.</p>';
-  if (!e.done) {
-    var cards = D.MATCH_OPTIONAL.map(function (k) {
-      return '<button type="button" class="opt" data-elim="' + k + '"><b>' + MODE_NAME[k] + '</b><small>' + ELIM_DESC[k] + '</small></button>';
-    }).join('');
-    if (e.votes[ME] !== undefined) return '<div class="stagebox"><h2>Какую игру убрать?</h2>' + intro + '<p class="verdict">Ваш голос: ' + MODE_NAME[e.votes[ME]] + '. Ждём остальных игроков…</p></div>';
-    return '<div class="stagebox"><h2>Какую игру убрать?</h2>' + intro + '<p>Нажмите на игру, за удаление которой вы голосуете.</p><div class="opts">' + cards + '</div></div>';
-  }
-  var chips = ['0', '1', '2', '3', 'comp'].map(function (v) {
-    var key = v === 'comp' ? v : parseInt(v, 10);
-    return '<span class="vchip no">' + voterName(key) + ': ' + MODE_NAME[e.votes[key]] + '</span>';
-  }).join('');
-  var counts = '<ul class="stand">' + D.MATCH_OPTIONAL.map(function (k) {
-    var n = e.counts[k];
-    return '<li' + (k === e.removed ? ' class="gone"' : '') + '><span>' + MODE_NAME[k] + (k === e.removed ? ' (убираем)' : '') + '</span><span>' + n + ' ' + plural(n, ['голос', 'голоса', 'голосов']) + '</span></li>';
-  }).join('') + '</ul>';
-  var tie = e.tie ? ' Голоса разошлись, компьютер выбрал случайно.' : '';
-  return '<div class="stagebox"><h2>Голосование: какую игру убрать</h2><p>Кто за какое удаление проголосовал:</p><div class="votes">' + chips + '</div>' + counts +
-    '<div class="verdict">Убираем «' + MODE_NAME[e.removed] + '»</div>' +
-    '<p>' + tie + ' Играем «' + MODE_NAME[match.picks[0]] + '», затем «' + MODE_NAME[match.picks[1]] + '».</p>' +
-    '<button class="btn primary" type="button" data-act="elimnext">' + (online ? readyLabel('Начать «' + MODE_NAME[match.picks[0]] + '»') : 'Начать «' + MODE_NAME[match.picks[0]] + '»') + '</button></div>';
-}
 function voteHTML() {
   var v = match.vote;
   var intro = '<p>Контрольная игра: «Проценты» на один круг. Голосуют все, кроме лидера по очкам. Решает большинство.</p>';
@@ -1014,8 +1048,8 @@ function doneHTML() {
 }
 function renderMatchStage() {
   var st = match.stage;
-  $('stage').textContent = st === 'elim' ? 'Какую игру убрать' : st === 'vote' ? 'Голосование' : 'Итоги партии';
-  $('table').innerHTML = st === 'elim' ? elimHTML() : st === 'vote' ? voteHTML() : doneHTML();
+  $('stage').textContent = st === 'vote' ? 'Голосование' : 'Итоги партии';
+  $('table').innerHTML = st === 'vote' ? voteHTML() : doneHTML();
   sideHTML();
 }
 function who(seat, a, b) { return seat === ME ? a : b; }
@@ -1194,8 +1228,7 @@ function onlineClick(t) {
     else toast(l);
     return true;
   }
-  if (d.act === 'next' || d.act === 'mnext' || d.act === 'elimnext' || d.act === 'vnext') { act('ready'); return true; }
-  if (d.elim) { act('elim', { game: d.elim }); return true; }
+  if (d.act === 'next' || d.act === 'mnext' || d.act === 'vnext') { act('ready'); return true; }
   if (d.vote) { act('vote', { yes: d.vote === 'yes' }); return true; }
   if (d.bid !== undefined) { if (g.phase === 'bidding' && g.turn === ME) { closeSheetIfOpen(); act('bid', { bid: parseInt(d.bid, 10) }); } return true; }
   if (d.jk !== undefined) {
@@ -1308,6 +1341,15 @@ function step() {
       D.startRound(g);
       step();
     }, REDUCED ? 1200 : 3000);
+  } else if (p === 'gameEnd' && match && match.games.length >= 4 && match.games.length < 4 + match.picks.length) {
+    /* Соло-автостарт: впереди дополнительная игра — пауза 4 сек, затем переход (существующий timer;
+       stopSolo() уже очищает его при выходе в меню). */
+    showRoundPoints();
+    timer = setTimeout(function () {
+      if (!match || !g || g.phase !== 'gameEnd') return;
+      D.matchNext(match);
+      afterMatchStep();
+    }, REDUCED ? 1200 : 4000);
   }
 }
 /* Открыт ли лист подсчёта: пока он открыт, скрим закрывает стол, поэтому первый клик
@@ -1333,13 +1375,23 @@ function joinFlow(t) {
   if (t.dataset.act === 'joinid') { joinByCode(t.dataset.code, null); return; }
   if (t.dataset.act === 'joincode') { doJoinCode(); return; }
 }
-function newMatch() {
+/* Соло-партия: состав дополнительных игр выбирается в окне перед стартом. */
+var soloModalBuilt = false;
+function showSoloModal() {
+  var m = $('soloModal');
+  if (!m) return;
+  pendingCreate = { pub: 1, bots: 1, optCount: 3, optGames: ['gold', 'silver', 'misere'] };
+  var hint = m.querySelector('.og-hint');
+  renderOptionalBlock(m, hint);
+  openModal('soloModal');
+}
+function newMatch(optional) {
   clearTimeout(timer);
   online = null; drawing = false; setTopButtons();
   jokerPick = false; roundKey = null; scrollKey = null; flights = [];
   if (sheetOpen) toggleSheet();
   hideMainMenu();
-  match = D.createMatch();
+  match = D.createMatch(optional ? { optional: optional } : {});
   mode = 'nine';
   g = D.createGame({ rules: { mode: 'nine' } });
   syncModes();
@@ -1363,12 +1415,12 @@ function newGame() {
   stepDraw();
 }
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('[data-act],[data-bid],[data-id],[data-jk],[data-mode],[data-elim],[data-vote],[data-game],[data-menu],[data-close],[data-felt],[data-deck],[data-emoji],[data-pub],[data-bots],[data-code]');
+  var t = e.target.closest('[data-act],[data-bid],[data-id],[data-jk],[data-mode],[data-vote],[data-game],[data-menu],[data-close],[data-felt],[data-deck],[data-emoji],[data-pub],[data-bots],[data-code],[data-optcount],[data-optgame]');
   /* Тема хранится атрибутами data-felt/data-deck на <html>. Без этой проверки поиск
      вверх по дереву доходил до <html> и любой клик считался выбором цвета стола. */
   if (t && (t === document.documentElement || t === document.body)) t = null;
   /* Кнопки, распознаваемые по id */
-  var byId = e.target.closest('#musicSwitch,#jokerSwitch,#cardSoundSwitch,#dealSoundSwitch,#createGo,#joinGo,#copyLink,#copyCode,#gotoLobby,#chatSend,#menuBtn,#newBtn,#rulesBtn,#chatBtn,#saveName');
+  var byId = e.target.closest('#musicSwitch,#jokerSwitch,#cardSoundSwitch,#dealSoundSwitch,#createGo,#joinGo,#copyLink,#copyCode,#gotoLobby,#chatSend,#menuBtn,#newBtn,#rulesBtn,#chatBtn,#saveName,#soloGo');
   if (byId && byId.id === 'saveName') { saveName(); return; }
   if (t || byId) { ensureAudio(); if (SETTINGS.music && !musicOn) startMusic(); }
   if (byId && byId.id === 'cardSoundSwitch') { SETTINGS.cardSound = !SETTINGS.cardSound; saveSettings(); syncSwitch(byId, SETTINGS.cardSound); if (SETTINGS.cardSound) { playCardSound(); toast('🃏 Звук хода включён'); } else { toast('🃏 Звук хода выключен'); } return; }
@@ -1387,6 +1439,11 @@ document.addEventListener('click', function (e) {
   }
   if (byId && byId.id === 'jokerSwitch') { SETTINGS.jokerSound = !SETTINGS.jokerSound; saveSettings(); syncSwitch(byId, SETTINGS.jokerSound); if (SETTINGS.jokerSound) { playJokerSound(); toast('🃏 Звук Джокера включён'); } else { toast('🃏 Звук Джокера выключен'); } return; }
   if (byId && byId.id === 'createGo') { doCreateTable(); return; }
+  if (byId && byId.id === 'soloGo') { closeModal('soloModal'); newMatch(pendingCreate.optGames.slice()); return; }
+  /* Выбор дополнительных в окне соло-игры (та же логика, что и в окне создания). */
+  if (t && (t.dataset.optcount !== undefined || t.dataset.optgame !== undefined) && t.closest('#soloModal')) {
+    if (optionalBlockClick(t, $('soloModal'), $('soloModal').querySelector('.og-hint'))) return;
+  }
   if (byId && byId.id === 'joinGo') { doJoinCode(); return; }
   if (byId && byId.id === 'copyLink') { copyText($('inviteLink').href, 'Ссылка скопирована'); return; }
   if (byId && byId.id === 'copyCode') { copyText($('inviteCode').textContent, 'Код скопирован'); return; }
@@ -1396,6 +1453,10 @@ document.addEventListener('click', function (e) {
      иначе любой элемент с таким атрибутом перехватывает клик. */
   if (t && t.dataset.pub !== undefined && t.closest('#createModal')) { pendingCreate.pub = parseInt(t.dataset.pub, 10); markOnSel('tableTypeSeg', 'pub', t.dataset.pub); $('pubHint').textContent = pendingCreate.pub === 1 ? 'Открытый стол виден всем в списке. Закрытый — вход только по коду или ссылке.' : 'Закрытый стол: войти можно только по коду или ссылке.'; return; }
   if (t && t.dataset.bots !== undefined && t.closest('#createModal')) { pendingCreate.bots = parseInt(t.dataset.bots, 10); markOnSel('botsSeg', 'bots', t.dataset.bots); $('botsHint').textContent = pendingCreate.bots === 1 ? 'Включены: пустые места займут боты. Выключены: нужны ровно 4 живых игрока.' : 'Выключены: нужны ровно 4 живых игрока, боты не участвуют.'; return; }
+  /* Дополнительные игры — только внутри окна создания стола (иначе перехват кликов). */
+  if (t && (t.dataset.optcount !== undefined || t.dataset.optgame !== undefined) && t.closest('#createModal')) {
+    if (optionalBlockClick(t, $('createModal'), $('optHint'))) return;
+  }
   if (!t) return;
   var onMenu = document.body.classList.contains('menu');
   try {
@@ -1404,7 +1465,7 @@ document.addEventListener('click', function (e) {
     if (t.dataset.act === 'close-rules-content') { closeRulesContent(); return; }
     if (t.dataset.act === 'back-to-rules') { closeRulesContent(); return; }
     if (t.dataset.game) { openRulesContent(t.dataset.game); return; }
-    if (t.dataset.act === 'solo') { hideMainMenu(); newMatch(); return; }
+    if (t.dataset.act === 'solo') { showSoloModal(); return; }
     if (t.dataset.act === 'chat') { if (chatOpen) closeChat(); else openChat(); return; }
     if (t.dataset.act === 'create' || t.dataset.act === 'joincode' || t.dataset.act === 'joinid') { joinFlow(t); return; }
     if (onlineClick(t)) return;
@@ -1421,14 +1482,6 @@ document.addEventListener('click', function (e) {
       return;
     }
     if (t.dataset.act === 'mnext') { if (match && g.phase === 'gameEnd') { D.matchNext(match); afterMatchStep(); } return; }
-    if (t.dataset.elim) {
-      if (match && match.stage === 'elim' && !match.elim.done) { D.matchElimCast(match, 0, t.dataset.elim); renderMatchStage(); }
-      return;
-    }
-    if (t.dataset.act === 'elimnext') {
-      if (match && match.stage === 'elim' && match.elim.done) { D.matchElimNext(match); afterMatchStep(); }
-      return;
-    }
     if (t.dataset.vote) {
       if (match && match.stage === 'vote' && !match.vote.done) { D.matchCast(match, 0, t.dataset.vote === 'yes'); renderMatchStage(); }
       return;
@@ -1480,7 +1533,7 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Enter' && e.target && e.target.id === 'joinCode') { doJoinCode(); return; }
   if (e.key === 'Enter' && e.target && e.target.id === 'setName') { e.preventDefault(); saveName(); return; }
   if (e.key === 'Escape') {
-    var modals = ['rulesContent', 'rulesModal', 'createModal', 'settingsModal', 'joinModal', 'inviteModal'];
+    var modals = ['rulesContent', 'rulesModal', 'createModal', 'settingsModal', 'joinModal', 'inviteModal', 'soloModal'];
     for (var i = 0; i < modals.length; i++) {
       var el = $(modals[i]);
       if (el && !el.hidden) { closeModal(el.id); return; }
@@ -1489,8 +1542,46 @@ document.addEventListener('keydown', function (e) {
     if (sheetOpen) toggleSheet();
   }
 });
+/* ---------- Загрузочный экран: имитация загрузки 4.5с, затем плавное скрытие ---------- */
+var splashDone = false; /* защита от повторного удаления */
+function showSplash() {
+  var sp = $('splash'), fill = $('splashFill'), pct = $('splashPct');
+  if (!sp) return;
+  document.body.classList.add('splash-lock');
+  var DURATION = 4500;
+  if (REDUCED) {
+    /* статичная полоса: без анимации заполнения, скрытие через те же 4.5с без fade */
+    fill.style.width = '100%';
+    pct.textContent = '100%';
+    setTimeout(function () { finishSplash(); }, DURATION);
+    return;
+  }
+  var t0 = null;
+  function frame(ts) {
+    if (splashDone) return;
+    if (t0 === null) t0 = ts;
+    var k = Math.min(1, (ts - t0) / DURATION);
+    var p = Math.round(k * 100);
+    fill.style.width = p + '%';
+    pct.textContent = p + '%';
+    if (k < 1) requestAnimationFrame(frame);
+    else {
+      sp.classList.add('fade-out');
+      setTimeout(finishSplash, 500);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+function finishSplash() {
+  if (splashDone) return;
+  splashDone = true;
+  var sp = $('splash');
+  if (sp && sp.parentNode) sp.parentNode.removeChild(sp);
+  document.body.classList.remove('splash-lock');
+}
 loadSettings();
 applyTheme();
 buildEmojiRow();
+showSplash();
 netInit();
 })();

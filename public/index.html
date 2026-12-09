@@ -13,6 +13,14 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<!-- ============ Загрузочный экран ============ -->
+<div id="splash">
+  <div class="splash-inner">
+    <h1>Расписной покер</h1>
+    <div class="splash-bar"><div class="splash-fill" id="splashFill"></div></div>
+    <div class="splash-pct" id="splashPct">0%</div>
+  </div>
+</div>
 <div class="wrap">
 <div class="top">
 <div>
@@ -117,6 +125,20 @@
         </div>
         <p class="og-hint" id="botsHint">Включены: пустые места займут боты. Выключены: нужны ровно 4 живых игрока.</p>
       </div>
+      <div class="option-group">
+        <div class="og-label">Дополнительные игры</div>
+        <div class="seg opt-count" id="optCountSeg">
+          <button type="button" data-optcount="1">1</button>
+          <button type="button" data-optcount="2">2</button>
+          <button type="button" class="on" data-optcount="3">3</button>
+        </div>
+        <div class="opt-games" id="optGames">
+          <button type="button" class="opt-game" data-optgame="gold"><span class="og-mark"></span>Золото<small>без заказов, кон +100</small></button>
+          <button type="button" class="opt-game" data-optgame="silver"><span class="og-mark"></span>Серебро<small>то же без козыря</small></button>
+          <button type="button" class="opt-game" data-optgame="misere"><span class="og-mark"></span>Мизер<small>не брать конов</small></button>
+        </div>
+        <p class="og-hint" id="optHint">После 4 обязательных игр сыграются выбранные дополнительные — в порядке: Золото, Серебро, Мизер.</p>
+      </div>
       <button class="btn primary wide" type="button" id="createGo">Создать стол</button>
       <p class="merr" id="createErr" role="alert"></p>
     </div>
@@ -131,6 +153,30 @@
       <label class="fld">Код стола<input id="joinCode" maxlength="4" autocapitalize="characters" placeholder="например, K7QX"></label>
       <button class="btn primary wide" type="button" id="joinGo">Войти за стол</button>
       <p class="merr" id="joinErr" role="alert"></p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Соло-игра: выбор дополнительных ============ -->
+<div class="modal" id="soloModal" hidden>
+  <div class="modal-inner">
+    <div class="modal-head"><h2>Играть с ботами</h2><button class="btn quiet" type="button" data-close="soloModal">✕</button></div>
+    <div class="modal-body">
+      <div class="option-group">
+        <div class="og-label">Дополнительные игры</div>
+        <div class="seg opt-count" id="soloOptCountSeg">
+          <button type="button" data-optcount="1">1</button>
+          <button type="button" data-optcount="2">2</button>
+          <button type="button" class="on" data-optcount="3">3</button>
+        </div>
+        <div class="opt-games" id="soloOptGames">
+          <button type="button" class="opt-game" data-optgame="gold"><span class="og-mark"></span>Золото<small>без заказов, кон +100</small></button>
+          <button type="button" class="opt-game" data-optgame="silver"><span class="og-mark"></span>Серебро<small>то же без козыря</small></button>
+          <button type="button" class="opt-game" data-optgame="misere"><span class="og-mark"></span>Мизер<small>не брать конов</small></button>
+        </div>
+        <p class="og-hint">После 4 обязательных игр сыграются выбранные дополнительные — в порядке: Золото, Серебро, Мизер.</p>
+      </div>
+      <button class="btn primary wide" type="button" id="soloGo">Начать игру</button>
     </div>
   </div>
 </div>
